@@ -19,6 +19,24 @@ bool terminalWantsScroll(Terminal terminal) {
   return mode != MouseMode.none && mode.reportScroll;
 }
 
+/// One line of scroll sent to the program at [position]: the wheel where it
+/// reports one, or the arrow keys where it does not and [simulateScroll].
+void sendTerminalScroll(
+  Terminal terminal, {
+  required bool up,
+  required CellOffset position,
+  required bool simulateScroll,
+}) {
+  final handled = terminal.mouseInput(
+    up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
+    TerminalMouseButtonState.down,
+    position,
+  );
+  if (!handled && simulateScroll) {
+    terminal.keyInput(up ? TerminalKey.arrowUp : TerminalKey.arrowDown);
+  }
+}
+
 /// Handles scrolling gestures when the terminal application declares support
 /// for mouse tracking (alt screen buffer or mouse mode with scroll reporting).
 ///
@@ -73,7 +91,14 @@ class _TerminalScrollGestureHandlerState
   var _mouseMode = MouseMode.none;
 
   final _lines = TerminalScrollLines();
-  double? _lastTouchY;
+
+  /// Where each finger on the screen last was.
+  final _touchY = <int, double>{};
+
+  /// Whether a second finger joined since the first went down. Two fingers are
+  /// a pinch or a drag through the scrollback, never the program's scroll,
+  /// until every finger is lifted.
+  bool _multiTouch = false;
 
   /// Whether scroll events should be intercepted and forwarded to the terminal
   /// instead of being handled by the inner scrollable.
@@ -99,6 +124,12 @@ class _TerminalScrollGestureHandlerState
 
   @override
   void didUpdateWidget(covariant TerminalScrollGestureHandler oldWidget) {
+    // Without the listener a lift goes unseen, and a finger it left behind
+    // would count as a second one for good.
+    if (oldWidget.readOnly != widget.readOnly) {
+      _touchY.clear();
+      _multiTouch = false;
+    }
     if (oldWidget.terminal != widget.terminal) {
       oldWidget.terminal.removeListener(_onTerminalUpdated);
       widget.terminal.addListener(_onTerminalUpdated);
@@ -115,7 +146,8 @@ class _TerminalScrollGestureHandlerState
       isAltBuffer = newIsAltBuffer;
       _mouseMode = newMouseMode;
       _lines.reset();
-      _lastTouchY = null;
+      _touchY.clear();
+      _multiTouch = false;
       setState(() {});
     }
   }
@@ -136,8 +168,7 @@ class _TerminalScrollGestureHandlerState
         ? lineHeight * 3
         : fromTrackpad
         ? lineHeight
-        : TerminalScrollUnit.pixelsPerLine ??
-              lineHeight;
+        : TerminalScrollUnit.pixelsPerLine ?? lineHeight;
     final lines = _lines.add(dy, pixelsPerLine);
     for (var i = 0; i < lines.abs(); i++) {
       _sendScrollEvent(lines < 0);
@@ -152,19 +183,16 @@ class _TerminalScrollGestureHandlerState
   /// The fallback is decided by whether `mouseInput` reported the wheel, not by
   /// whether mouse mode is on. An application can have mouse mode enabled in a
   /// form that does not report scrolling, and it still gets the arrow keys.
-  void _sendScrollEvent(bool up) {
-    final position = widget.getCellOffset(lastPointerPosition);
-    final handled = widget.terminal.mouseInput(
-      up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
-      TerminalMouseButtonState.down,
-      position,
-    );
+  void _sendScrollEvent(bool up) => sendTerminalScroll(
+    widget.terminal,
+    up: up,
+    position: widget.getCellOffset(lastPointerPosition),
+    simulateScroll: widget.simulateScroll,
+  );
 
-    if (!handled && widget.simulateScroll) {
-      widget.terminal.keyInput(
-        up ? TerminalKey.arrowUp : TerminalKey.arrowDown,
-      );
-    }
+  void _liftTouch(int pointer) {
+    _touchY.remove(pointer);
+    if (_touchY.isEmpty) _multiTouch = false;
   }
 
   @override
@@ -181,13 +209,12 @@ class _TerminalScrollGestureHandlerState
           // it, and this is the one that asks: the program in the terminal
           // wanted the wheel, and the scrollable inside has been told not to
           // scroll.
-          GestureBinding.instance.pointerSignalResolver.register(
+          GestureBinding.instance.pointerSignalResolver.register(event, (
             event,
-            (event) {
-              event.respond(allowPlatformDefault: false);
-              _handleScrollDelta((event as PointerScrollEvent).scrollDelta.dy);
-            },
-          );
+          ) {
+            event.respond(allowPlatformDefault: false);
+            _handleScrollDelta((event as PointerScrollEvent).scrollDelta.dy);
+          });
         }
       },
       // A trackpad's scroll is a pan, never a scroll signal: without this the
@@ -198,24 +225,20 @@ class _TerminalScrollGestureHandlerState
       },
       onPointerDown: (event) {
         lastPointerPosition = event.localPosition;
-        if (_isTouchPointer(event.kind)) {
-          _lastTouchY = event.position.dy;
-        }
+        if (!_isTouchPointer(event.kind)) return;
+        _touchY[event.pointer] = event.position.dy;
+        if (_touchY.length > 1) _multiTouch = true;
       },
       onPointerMove: (event) {
-        if (_lastTouchY != null && _isTouchPointer(event.kind)) {
-          final dy = _lastTouchY! - event.position.dy;
-          lastPointerPosition = event.localPosition;
-          _handleScrollDelta(dy, fromTouch: true);
-          _lastTouchY = event.position.dy;
-        }
+        final last = _touchY[event.pointer];
+        if (last == null) return;
+        _touchY[event.pointer] = event.position.dy;
+        if (_multiTouch) return;
+        lastPointerPosition = event.localPosition;
+        _handleScrollDelta(last - event.position.dy, fromTouch: true);
       },
-      onPointerUp: (event) {
-        _lastTouchY = null;
-      },
-      onPointerCancel: (event) {
-        _lastTouchY = null;
-      },
+      onPointerUp: (event) => _liftTouch(event.pointer),
+      onPointerCancel: (event) => _liftTouch(event.pointer),
       child: widget.child,
     );
   }
@@ -300,13 +323,10 @@ class _TerminalScrollbackHandlerState extends State<TerminalScrollbackHandler> {
         // This is the first one asked — it is inside the scrollable, and the
         // scrollable's own listener is further out — so the scrollable never
         // scrolls by its own pixels and this scrolls by whole lines instead.
-        GestureBinding.instance.pointerSignalResolver.register(
-          event,
-          (event) {
-            event.respond(allowPlatformDefault: false);
-            _scrollBy((event as PointerScrollEvent).scrollDelta.dy);
-          },
-        );
+        GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+          event.respond(allowPlatformDefault: false);
+          _scrollBy((event as PointerScrollEvent).scrollDelta.dy);
+        });
       },
       child: widget.child,
     );
@@ -315,8 +335,7 @@ class _TerminalScrollbackHandlerState extends State<TerminalScrollbackHandler> {
   void _scrollBy(double pixels) {
     final lineHeight = widget.getLineHeight();
     if (lineHeight <= 0) return;
-    final pixelsPerLine =
-        TerminalScrollUnit.pixelsPerLine ?? lineHeight;
+    final pixelsPerLine = TerminalScrollUnit.pixelsPerLine ?? lineHeight;
     final lines = _lines.add(pixels, pixelsPerLine);
     if (lines == 0 || !widget.controller.hasClients) return;
     widget.controller.position.pointerScroll(lines * lineHeight);
