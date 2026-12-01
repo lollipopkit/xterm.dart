@@ -14,12 +14,11 @@ import 'package:flutter/services.dart';
 /// shown (copy, paste, select all, etc.). Implementations can reuse or replace
 /// them when building the final list of entries to display. The result is
 /// shown as it is: an empty list means no toolbar.
-typedef CustomTextEditToolbarBuilder =
-    List<ContextMenuButtonItem> Function(
-      BuildContext context,
-      CustomTextEditState state,
-      List<ContextMenuButtonItem> defaultItems,
-    );
+typedef CustomTextEditToolbarBuilder = List<ContextMenuButtonItem> Function(
+  BuildContext context,
+  CustomTextEditState state,
+  List<ContextMenuButtonItem> defaultItems,
+);
 
 class CustomTextEdit extends StatefulWidget {
   final Widget child;
@@ -297,8 +296,12 @@ class CustomTextEditState extends State<CustomTextEdit>
     }
   }
 
+  /// Set while the view goes away, which sends nothing on its way out.
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     widget.focusNode.removeListener(_onFocusChange);
     _disposeController();
     _closeInputConnectionIfNeeded();
@@ -315,20 +318,20 @@ class CustomTextEditState extends State<CustomTextEdit>
     // these actions through [onKeyEvent], and a second set here took keys
     // the host had left out of its map.
     return Actions(
-        actions: <Type, Action<Intent>>{
-          CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
-            onInvoke: (intent) {
-              copySelection(SelectionChangedCause.keyboard);
-              return null;
-            },
-          ),
-          PasteTextIntent: CallbackAction<PasteTextIntent>(
-            onInvoke: (intent) => pasteText(intent.cause),
-          ),
-          SelectAllTextIntent: CallbackAction<SelectAllTextIntent>(
-            onInvoke: (intent) => selectAll(intent.cause),
-          ),
-        },
+      actions: <Type, Action<Intent>>{
+        CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+          onInvoke: (intent) {
+            copySelection(SelectionChangedCause.keyboard);
+            return null;
+          },
+        ),
+        PasteTextIntent: CallbackAction<PasteTextIntent>(
+          onInvoke: (intent) => pasteText(intent.cause),
+        ),
+        SelectAllTextIntent: CallbackAction<SelectAllTextIntent>(
+          onInvoke: (intent) => selectAll(intent.cause),
+        ),
+      },
       child: Focus(
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
@@ -508,6 +511,100 @@ class CustomTextEditState extends State<CustomTextEdit>
     _clearPaste();
     _staleText = null;
     _reported = null;
+    // Put back only where input still belongs: not into a terminal that has
+    // become read-only, nor from a view that is going away.
+    _abandonComposition(restore: !_disposed && !widget.readOnly);
+    _sent = '';
+    _addOnlyBase = null;
+    _unsynced = false;
+    _staleReachesLine = true;
+    _currentEditingState = _initEditingState.copyWith();
+  }
+
+  /// What of the text after the placeholder has reached the terminal.
+  ///
+  /// The buffer keeps it until the line ends rather than being emptied after
+  /// every commit: an IME that rewrites text it already committed — dictation
+  /// correcting itself as it goes — is then seen rewriting it, and the
+  /// terminal is sent the difference. Emptied, the IME could only take back
+  /// the placeholder, and its rewrite was typed after what it replaced, once
+  /// per correction.
+  String _sent = '';
+
+  /// How much the buffer keeps before it is emptied at the next commit.
+  static const _kMaxSent = 1024;
+
+  /// [_sent] when the composition now under way began. What it covers of that
+  /// came off the line, to go back on as its commit; a composition that ends
+  /// uncommitted puts it back as it was.
+  String? _beforeComposition;
+
+  /// [_sent] when the line changed under the composition now under way,
+  /// which commits to a line it was not begun on: what it adds past that goes
+  /// out, nothing is taken back, and the buffer is emptied after it.
+  String? _addOnlyBase;
+
+  /// Whether the platform is yet to report an edit on the text the buffer was
+  /// last reset to.
+  bool _unsynced = false;
+
+  /// Whether an edit the platform makes to its text from before the last reset
+  /// still reaches the line. Not after a reset for a line that changed around
+  /// the buffer: that text was of a line no longer there, and neither what an
+  /// edit takes back of it nor what it adds belongs on this one.
+  bool _staleReachesLine = true;
+
+  /// The line is about to change through input that does not pass through the
+  /// buffer — a key the terminal took, a key row, a paste — after which the
+  /// buffer no longer says what is on it, and is emptied. A composition just
+  /// begun is left to commit; one remaking text already sent is ended, with
+  /// that text put back first.
+  void lineChanged() {
+    if (!_currentEditingState.composing.isCollapsed) {
+      if (_borrowed.isEmpty) {
+        _addOnlyBase ??= _sent;
+        _beforeComposition = null;
+        return;
+      }
+      _abandonComposition();
+    } else if (_sent.isEmpty) {
+      // Nothing held, but the platform may still edit what it had before the
+      // last reset, which belonged to the line before this one.
+      if (_unsynced) _staleReachesLine = false;
+      return;
+    }
+    _resetBuffer(stale: false);
+  }
+
+  /// What the composition under way took off the line of what was sent.
+  String get _borrowed {
+    final before = _beforeComposition;
+    if (before == null || !before.startsWith(_sent)) return '';
+    return before.substring(_sent.length);
+  }
+
+  /// A composition ends without a commit: what it took off the line goes
+  /// back on, when [restore].
+  void _abandonComposition({bool restore = true}) {
+    if (_currentEditingState.composing.isCollapsed) return;
+    final borrowed = _borrowed;
+    _beforeComposition = null;
+    if (!restore) return;
+    widget.onComposing(null);
+    if (borrowed.isNotEmpty) widget.onInsert(borrowed);
+  }
+
+  /// Empties the buffer back to the placeholder, the line behind it having
+  /// changed some other way or ended. See [_staleReachesLine] for [stale].
+  void _resetBuffer({bool stale = true}) {
+    _sent = '';
+    _addOnlyBase = null;
+    _beforeComposition = null;
+    // Not undone by another reset before the platform applied that one.
+    _staleReachesLine = stale && (_staleReachesLine || !_unsynced);
+    _unsynced = true;
+    _currentEditingState = _initEditingState.copyWith();
+    _connection?.setEditingState(_currentEditingState);
   }
 
   TextEditingValue _getInitialEditingValue() {
@@ -547,10 +644,9 @@ class CustomTextEditState extends State<CustomTextEdit>
 
   /// Each change as the platform made it, on the text it had then.
   ///
-  /// After a commit the text is reset to the placeholder, and the platform can
-  /// report keys typed before it applied that reset, on the text it still had.
-  /// Read as whole values, what was sent of that text was sent again (`echo`
-  /// typed as `echho`).
+  /// After a reset ([_resetBuffer]) the platform can report keys typed before
+  /// it applied that reset, on the text it still had. Read as whole values,
+  /// what was sent of that text was sent again (`echo` typed as `echho`).
   @override
   void updateEditingValueWithDeltas(List<TextEditingDelta> deltas) {
     for (final delta in deltas) {
@@ -561,6 +657,8 @@ class CustomTextEditState extends State<CustomTextEdit>
       final init = _initEditingState.text;
       if (delta.oldText == current) {
         _staleText = null;
+        _unsynced = false;
+        _staleReachesLine = true;
         updateEditingValue(value);
         continue;
       }
@@ -568,6 +666,10 @@ class CustomTextEditState extends State<CustomTextEdit>
         if (current != init || reported?.text != delta.oldText) {
           _staleText = null;
           updateEditingValue(value);
+          continue;
+        }
+        if (!_staleReachesLine) {
+          _onGoneLine(delta, value);
           continue;
         }
         // On the text from before the reset: sent, but for a composition the
@@ -578,15 +680,47 @@ class CustomTextEditState extends State<CustomTextEdit>
             ? composing.start
             : delta.oldText.length;
       }
+      if (!_staleReachesLine) {
+        _onGoneLine(delta, value);
+        continue;
+      }
       updateEditingValue(_fromStale(value));
       _staleText = value.text;
-      if (_currentEditingState.text != init) continue;
-      // Committed and reset again: the rest has been sent too.
+      // A composition on the stale text: its commit is still to come.
+      if (!_currentEditingState.composing.isCollapsed) continue;
+      // Sent, all of it; and the reset the platform is yet to apply empties
+      // its buffer of it, so this one is emptied too. Repeated for an edit
+      // that changed nothing here, which would otherwise leave the platform
+      // deleting the placeholder away.
       _staleSent = value.text.length;
-      // A delete alone leaves nothing to commit, and so nothing that would
-      // reset the platform, which then deletes the placeholder away.
-      if (value.text != init) _connection?.setEditingState(_currentEditingState);
+      _sent = '';
+      _currentEditingState = _initEditingState.copyWith();
+      if (value.text != init) {
+        _connection?.setEditingState(_currentEditingState);
+      }
     }
+  }
+
+  /// [delta], on the platform's text from a line that is gone: a key typed on
+  /// it — text added at its end, or one character taken off it — is a key for
+  /// this line, while a rewrite of that text belongs to the line it was on.
+  /// The platform is reminded of the reset.
+  void _onGoneLine(TextEditingDelta delta, TextEditingValue value) {
+    final old = delta.oldText;
+    final composed = value.composing.isValid && !value.composing.isCollapsed;
+    if (!composed) {
+      if (delta is TextEditingDeltaInsertion &&
+          delta.insertionOffset == old.length) {
+        widget.onInsert(delta.textInserted);
+      } else if (delta is TextEditingDeltaDeletion &&
+          delta.deletedRange.end == old.length &&
+          delta.textDeleted.characters.length == 1) {
+        widget.onDelete();
+      }
+    }
+    _staleText = value.text;
+    _staleSent = value.text.length;
+    _connection?.setEditingState(_currentEditingState);
   }
 
   /// [value], on the platform's stale text, as the same edit on the
@@ -655,116 +789,109 @@ class CustomTextEditState extends State<CustomTextEdit>
       widget.onComposingChanged!(value.composing);
     }
 
-    // Before the composing branch: a paste over marked text ends it.
-    if (_expectedPaste != null &&
-        _currentEditingState.composing.isCollapsed &&
-        _takePaste(_typed(_currentEditingState.text))) {
-      if (!oldValue.composing.isCollapsed) widget.onComposing(null);
-      _currentEditingState = _initEditingState.copyWith();
-      _connection?.setEditingState(_currentEditingState);
+    final composing = value.composing;
+    final isComposing = composing.isValid && !composing.isCollapsed;
+    final wasComposing = !oldValue.composing.isCollapsed;
+    final init = _initEditingState.text;
+    // Everything but the composition, which is only previewed.
+    final committed = isComposing
+        ? value.text.replaceRange(composing.start, composing.end, '')
+        : value.text;
+    final kept = _keptPlaceholder(committed);
+    final typed = committed.substring(kept);
+
+    if (isComposing && !wasComposing) _beforeComposition = _sent;
+    if (!isComposing) _beforeComposition = null;
+    final addOnlyBase = _addOnlyBase;
+    final addOnly = addOnlyBase != null;
+    final int gone;
+    final String added;
+    if (addOnly) {
+      // Past what the buffer held when the line changed, counted in
+      // characters: a commit that also rewrote that is not taken for more.
+      gone = 0;
+      added = isComposing
+          ? ''
+          : typed.characters.skip(addOnlyBase.characters.length).string;
+    } else {
+      (gone, added) = _difference(_sent, typed);
+      _sent = typed;
+    }
+    for (var i = 0; i < gone; i++) {
+      widget.onDelete();
+    }
+
+    // A paste over marked text ends it.
+    if (added.isNotEmpty &&
+        !isComposing &&
+        _expectedPaste != null &&
+        _takePaste(added)) {
+      if (wasComposing) widget.onComposing(null);
+      _resetBuffer();
       _showCaretOnScreen();
       return;
     }
+    if (added.isNotEmpty) _insertTextDelta(added);
 
-    if (!_currentEditingState.composing.isCollapsed) {
-      final String composingText = _currentEditingState.composing.textInside(
-        _currentEditingState.text,
-      );
-      widget.onComposing(composingText);
+    if (isComposing) {
+      widget.onComposing(composing.textInside(value.text));
+      _showCaretOnScreen();
       return;
     }
+    if (wasComposing) widget.onComposing(null);
 
-    final bool wasComposing = !oldValue.composing.isCollapsed;
-    // If we were composing and now we are not, notify with null.
-    if (wasComposing) {
-      widget.onComposing(null);
+    final lostPlaceholder = kept < init.length;
+    // Less of the placeholder and nothing else gone: a backspace, which a
+    // terminal line can take where the buffer has nothing left to delete.
+    if (lostPlaceholder &&
+        gone == 0 &&
+        added.isEmpty &&
+        !wasComposing &&
+        !_consumeImeDeleteSuppression()) {
+      widget.onDelete();
     }
-
-    final String previousText = oldValue.text;
-    final String currentText = _currentEditingState.text;
-    final int initTextLength = _initEditingState.text.length;
-
-    final bool textChanged = widget.deleteDetection
-        ? _processDeleteDetectionInput(
-            previousText,
-            currentText,
-            initTextLength,
-          )
-        : _processStandardInput(
-            previousText,
-            currentText,
-            initTextLength,
-            wasComposing,
-          );
-
-    // Reset editing state to the initial state if composing is done
-    // and text was actually processed (either by insert/delete or composing finished).
-    // This is crucial for the IME to correctly handle subsequent input.
-    if (_currentEditingState.composing.isCollapsed &&
-        (_currentEditingState.text != _initEditingState.text || textChanged)) {
-      _currentEditingState = _initEditingState.copyWith();
-      _connection?.setEditingState(_currentEditingState);
+    // The placeholder to restore; a commit to a line that changed; a line that
+    // ended, or one past what the buffer keeps. On the platform's stale text
+    // the delta path empties it instead.
+    if (lostPlaceholder ||
+        addOnly ||
+        (_staleText == null &&
+            (added.contains('\n') ||
+                added.contains('\r') ||
+                _sent.length > _kMaxSent))) {
+      _resetBuffer(stale: !addOnly);
     }
     _showCaretOnScreen();
   }
 
-  /// What a finished (not composing) update typed.
-  ///
-  /// Nothing in the buffer past the placeholder has reached the terminal: a
-  /// composition is only previewed, and the buffer is reset to the placeholder
-  /// after every commit. So whatever the IME left of the placeholder is all
-  /// that is not input, wherever it wrote — after it, over it, in place of a
-  /// composition, longer or shorter than what it replaced. Not an offset into
-  /// the previous text, which assumed the IME only ever appends.
-  String _typed(String currentText) {
+  /// How much of the placeholder [text] still starts with. Whatever the IME
+  /// left of it is all that is not input, wherever it wrote — after it, over
+  /// it, longer or shorter than what it replaced.
+  int _keptPlaceholder(String text) {
     final initialText = _initEditingState.text;
     var kept = 0;
     while (kept < initialText.length &&
-        kept < currentText.length &&
-        currentText.codeUnitAt(kept) == initialText.codeUnitAt(kept)) {
+        kept < text.length &&
+        text.codeUnitAt(kept) == initialText.codeUnitAt(kept)) {
       kept++;
     }
-    return currentText.substring(kept);
+    return kept;
   }
 
-  bool _processDeleteDetectionInput(
-    String previousText,
-    String currentText,
-    int initTextLength,
-  ) {
-    final typed = _typed(currentText);
-    if (typed.isNotEmpty) {
-      return _insertTextDelta(typed);
+  /// How many characters at the end of [before] are not in [after], and what
+  /// [after] has in their place. In whole characters: an emoji is one
+  /// backspace, not two.
+  static (int, String) _difference(String before, String after) {
+    final a = before.characters.iterator;
+    final b = after.characters.iterator;
+    var common = 0;
+    while (a.moveNext() && b.moveNext() && a.current == b.current) {
+      common += a.current.length;
     }
-    // Only placeholder left, and less of it: a backspace.
-    if (currentText.length < initTextLength &&
-        previousText == _initEditingState.text &&
-        !_consumeImeDeleteSuppression()) {
-      widget.onDelete();
-      return true;
-    }
-    return false;
-  }
-
-  bool _processStandardInput(
-    String previousText,
-    String currentText,
-    int initTextLength,
-    bool wasComposing,
-  ) {
-    final typed = _typed(currentText);
-    if (typed.isNotEmpty) {
-      return _insertTextDelta(typed);
-    }
-    // A composition given up leaves less text than it had, which is not a
-    // delete: none of it was sent.
-    if (!wasComposing &&
-        currentText.length < previousText.length &&
-        !_consumeImeDeleteSuppression()) {
-      widget.onDelete();
-      return true;
-    }
-    return false;
+    return (
+      before.substring(common).characters.length,
+      after.substring(common),
+    );
   }
 
   bool _insertTextDelta(String textDelta) {
@@ -786,7 +913,9 @@ class CustomTextEditState extends State<CustomTextEdit>
 
   @override
   void performAction(TextInputAction action) {
+    _abandonComposition();
     widget.onAction(action);
+    _resetBuffer();
   }
 
   @override
@@ -797,6 +926,8 @@ class CustomTextEditState extends State<CustomTextEdit>
     final data = content.data;
     if (data == null || !content.mimeType.startsWith('text/')) return;
     widget.onInsert(utf8.decode(data, allowMalformed: true));
+    // On the line, and not in the buffer.
+    lineChanged();
   }
 
   @override
@@ -916,7 +1047,8 @@ class CustomTextEditState extends State<CustomTextEdit>
     final screenSize = mediaQuery.size;
 
     final spaceAbove = anchorRect.top;
-    final spaceBelow = screenSize.height - anchorRect.bottom - mediaQuery.viewInsets.bottom;
+    final spaceBelow =
+        screenSize.height - anchorRect.bottom - mediaQuery.viewInsets.bottom;
 
     final Offset primaryAnchor;
     final Offset secondaryAnchor;
@@ -967,8 +1099,9 @@ class CustomTextEditState extends State<CustomTextEdit>
       //
       // Remembered here and put up in [_handleClipboardStatusChanged] when
       // an answer arrives.
-      _pendingToolbarRect =
-          _clipboardStatus.value == ClipboardStatus.unknown ? anchorRect : null;
+      _pendingToolbarRect = _clipboardStatus.value == ClipboardStatus.unknown
+          ? anchorRect
+          : null;
       return;
     }
 
@@ -1273,8 +1406,7 @@ class CustomTextEditState extends State<CustomTextEdit>
   }
 
   @override
-  void cutSelection(SelectionChangedCause cause) {
-  }
+  void cutSelection(SelectionChangedCause cause) {}
 
   @override
   void userUpdateTextEditingValue(
@@ -1388,6 +1520,9 @@ class CustomTextEditState extends State<CustomTextEdit>
       // Consume the command so the IME does not try to delete cached text.
       return true;
     }
+    // A composition is only previewed: what the command takes off it is the
+    // IME's own update to make, and nothing on the line is deleted.
+    if (!_currentEditingState.composing.isCollapsed) return true;
 
     final beforeLength = _extractImeDeleteLength(
       data,
@@ -1421,10 +1556,20 @@ class CustomTextEditState extends State<CustomTextEdit>
 
   void _emitImeBackspace() {
     widget.onDelete();
-
-    final resetState = _initEditingState.copyWith();
-    _currentEditingState = resetState;
-    _connection?.setEditingState(resetState);
+    final chars = _sent.characters;
+    if (chars.isEmpty) {
+      _resetBuffer();
+    } else {
+      // The buffer loses what the line lost, so the update the IME follows
+      // its command with finds nothing more to delete.
+      _sent = chars.take(chars.length - 1).toString();
+      final text = _initEditingState.text + _sent;
+      _currentEditingState = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _connection?.setEditingState(_currentEditingState);
+    }
     _showCaretOnScreen();
   }
 

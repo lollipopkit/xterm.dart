@@ -67,10 +67,7 @@ void main() {
     await tester.pump();
 
     expect(harness.output.join(), '\x1b[200~ls\nrm\x1b[201~');
-    expect(
-      calls.where((call) => call.method == 'Clipboard.getData'),
-      isEmpty,
-    );
+    expect(calls.where((call) => call.method == 'Clipboard.getData'), isEmpty);
 
     // Typing after it is typing again.
     harness.output.clear();
@@ -278,7 +275,8 @@ void main() {
       CustomTextEditState.expectPaste('ls\nrm');
       insert(tester, 'ni');
       await tester.pump();
-      insert(tester, 'ls\nrm');
+      // After what the buffer keeps of the commit.
+      insert(tester, 'nils\nrm');
       await tester.pump();
 
       expect(harness.output.join(), 'ni\x1b[200~ls\nrm\x1b[201~');
