@@ -264,11 +264,12 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   final _inputListeners = <void Function(String output)>[];
 
-  /// Calls [listener] with every key, character, text, paste or mouse report
-  /// about to be sent to the program — what a line being edited is changed by — before it
-  /// goes. A text input connection that mirrors the line is told this way of
-  /// input that did not pass through it, in time to put back on the line what
-  /// it had taken off.
+  /// Calls [listener] with each key, character, text, paste or mouse report
+  /// before it is sent to the program.
+  ///
+  /// A text input connection that mirrors the line being edited uses this to
+  /// learn of input that bypasses it. It is told before the input goes, so it
+  /// can first put back on the line any text it had taken off.
   void addInputListener(void Function(String output) listener) =>
       _inputListeners.add(listener);
 
