@@ -67,6 +67,11 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   /// the fingers' spread no longer resizes the text, which would reflow the
   /// terminal and resize the remote's window.
   _TwoFingerGesture _twoFinger = _TwoFingerGesture.undecided;
+
+  /// Whether the two fingers are on the screen. A trackpad's pan reaches
+  /// here as two pointers too, and is scrolled by
+  /// [TerminalScrollGestureHandler] alone: only its pinch is this one's.
+  bool _twoFingerTouch = false;
   double _twoFingerTravel = 0;
 
   /// A two-finger drag on the alternate screen, in lines for the program.
@@ -1000,7 +1005,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }) {
     var handled = false;
     final press = _tapPresses.remove(button);
+    // Taken back if the terminal stopped taking input while the finger was
+    // down: the program is told of both halves of a click or of neither.
     if (press != null &&
+        _shouldSendTapEvent &&
         renderTerminal.mouseEvent(
           button,
           TerminalMouseButtonState.down,
@@ -1537,6 +1545,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     // Whatever this turns out to be, it is not the click being held back.
     _cancelPendingTapDown();
     _tapPresses.clear();
+    _twoFingerTouch =
+        details.kind == PointerDeviceKind.touch ||
+        details.kind == PointerDeviceKind.stylus;
 
     _anchorMouseSelectionIfNeeded();
 
@@ -1618,6 +1629,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   /// Two fingers: a pinch is the font size, a drag the scrollback.
   void _handleTwoFingerUpdate(ScaleUpdateDetails details) {
+    if (!_twoFingerTouch) {
+      _handleZoomUpdate(details);
+      return;
+    }
     if (_twoFinger == _TwoFingerGesture.undecided) {
       _twoFingerTravel += details.focalPointDelta.dy;
       if ((details.scale - 1).abs() >= _twoFingerPinchSlop) {

@@ -238,4 +238,59 @@ void main() {
       clicks.last.substring(0, clicks.last.length - 1),
     );
   });
+
+  testWidgets('a tap is no click once pointer input was suspended', (
+    tester,
+  ) async {
+    final (_, _, state, outputs) = await pumpReportingTerminal(tester);
+    final finger = await tester.startGesture(
+      const Offset(100, 200),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    state.widget.controller!.setSuspendPointerInput(true);
+    await finger.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(outputs.where(isClick), isEmpty, reason: '$outputs');
+  });
+
+  group('a trackpad pan is scrolled once', () {
+    Future<TestGesture> pan(WidgetTester tester, double dy) async {
+      final gesture = await tester.createGesture(
+        kind: PointerDeviceKind.trackpad,
+      );
+      await gesture.panZoomStart(const Offset(100, 200));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await gesture.panZoomUpdate(
+          const Offset(100, 200),
+          pan: Offset(0, dy * (i + 1) / 10),
+        );
+        await tester.pump();
+      }
+      await gesture.panZoomEnd();
+      await tester.pump();
+      return gesture;
+    }
+
+    testWidgets('on the main screen, by the program alone', (tester) async {
+      final (_, scroll, _, outputs) = await pumpReportingTerminal(tester);
+      final before = scroll.position.pixels;
+      await pan(tester, 150);
+      expect(outputs.where(isWheel), isNotEmpty);
+      expect(scroll.position.pixels, before);
+    });
+
+    testWidgets('on the alternate screen, a line a line of travel', (
+      tester,
+    ) async {
+      final (terminal, _, state, outputs) = await pumpReportingTerminal(tester);
+      terminal.write('\x1b[?1049h');
+      await tester.pump();
+      outputs.clear();
+      await pan(tester, 150);
+      final lineHeight = state.renderTerminal.lineHeight;
+      expect(outputs.where(isWheel).length, (150 / lineHeight).floor());
+    });
+  });
 }
