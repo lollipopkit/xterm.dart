@@ -5,6 +5,7 @@ import 'package:xterm/core.dart';
 import 'package:xterm/src/ui/scroll_handler.dart';
 
 void main() {
+  _multiTouch();
   group('TerminalScrollGestureHandler', () {
     testWidgets('reports SGR wheel up with button 64', (tester) async {
       final outputs = <String>[];
@@ -101,10 +102,66 @@ void main() {
   });
 }
 
+void _multiTouch() {
+  Terminal reporting(List<String> outputs) => Terminal(onOutput: outputs.add)
+    ..resize(20, 10)
+    ..write('\x1b[?1049h\x1b[?1002h\x1b[?1006h');
+
+  testWidgets('two fingers send the program no scroll of their own', (
+    tester,
+  ) async {
+    final outputs = <String>[];
+    await tester.pumpWidget(_ScrollHarness(terminal: reporting(outputs)));
+    final one = await tester.startGesture(
+      const Offset(30, 50),
+      pointer: 1,
+      kind: PointerDeviceKind.touch,
+    );
+    final two = await tester.startGesture(
+      const Offset(70, 50),
+      pointer: 2,
+      kind: PointerDeviceKind.touch,
+    );
+    for (var i = 0; i < 5; i++) {
+      await one.moveBy(const Offset(-5, 8));
+      await two.moveBy(const Offset(5, -8));
+    }
+    await one.up();
+    await two.up();
+    expect(outputs, isEmpty);
+  });
+
+  testWidgets('a finger lifted while read-only does not count as held', (
+    tester,
+  ) async {
+    final outputs = <String>[];
+    final terminal = reporting(outputs);
+    await tester.pumpWidget(_ScrollHarness(terminal: terminal));
+    final held = await tester.startGesture(
+      const Offset(30, 50),
+      pointer: 1,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pumpWidget(_ScrollHarness(terminal: terminal, readOnly: true));
+    await held.up();
+    await tester.pumpWidget(_ScrollHarness(terminal: terminal));
+
+    final drag = await tester.startGesture(
+      const Offset(50, 50),
+      pointer: 2,
+      kind: PointerDeviceKind.touch,
+    );
+    await drag.moveTo(const Offset(50, 10));
+    await drag.up();
+    expect(outputs, isNotEmpty);
+  });
+}
+
 class _ScrollHarness extends StatelessWidget {
-  const _ScrollHarness({required this.terminal});
+  const _ScrollHarness({required this.terminal, this.readOnly = false});
 
   final Terminal terminal;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +171,7 @@ class _ScrollHarness extends StatelessWidget {
         terminal: terminal,
         getCellOffset: (offset) => CellOffset(offset.dx ~/ 10, offset.dy ~/ 10),
         getLineHeight: () => 10,
+        readOnly: readOnly,
         child: const ColoredBox(
           color: Color(0xff000000),
           child: SizedBox(width: 100, height: 100),

@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/src/ui/render.dart';
+import 'package:xterm/src/ui/scroll_handler.dart';
 import 'package:xterm/xterm.dart';
 
 enum _DragHandleType { none, start, end }
@@ -61,6 +62,21 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   CellOffset? _longPressInitialCellOffset;
   late double _originTextSize = terminalView.widget.textStyle.fontSize;
 
+  /// What a two-finger gesture turned out to be, settled by whichever of a
+  /// pinch and a drag passes its threshold first: once a drag, a change in
+  /// the fingers' spread no longer resizes the text, which would reflow the
+  /// terminal and resize the remote's window.
+  _TwoFingerGesture _twoFinger = _TwoFingerGesture.undecided;
+
+  /// Whether the two fingers are on the screen. A trackpad's pan reaches
+  /// here as two pointers too, and is scrolled by
+  /// [TerminalScrollGestureHandler] alone: only its pinch is this one's.
+  bool _twoFingerTouch = false;
+  double _twoFingerTravel = 0;
+
+  /// A two-finger drag on the alternate screen, in lines for the program.
+  final _twoFingerLines = TerminalScrollLines();
+
   // Selection handles.
   _DragHandleType _activeDragHandle = _DragHandleType.none;
   CellOffset? _dragHandleFixedPoint; // The end a handle drag holds still.
@@ -99,9 +115,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   /// arrive after it, until a press handled here begins.
   bool _gestureIsReported = false;
 
-  /// The buttons whose press a touch tap reported, so that a release is
-  /// only sent for a press the program saw.
-  final Set<TerminalMouseButton> _tapReportedButtons = {};
+  /// Where a touch went down, for each button its tap would press. A touch
+  /// is a click only once it is lifted as a tap — held, dragged or joined by
+  /// a second finger it is a selection, a scroll or a pinch — so the program
+  /// is told of the press then, together with the release, and never of a
+  /// press that turned out to be something else.
+  final Map<TerminalMouseButton, Offset> _tapPresses = {};
 
   // Held back so that a long press or a drag beginning at the same point is
   // seen first, and the terminal is not told about a click that turned out to
@@ -275,26 +294,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     };
   }
 
-  /// A tap that turned into a long press or a drag. A touch press the program
-  /// was already told of is released, or it stays held there.
+  /// A tap that turned into a long press, a drag or a pinch: the program was
+  /// told nothing of it.
   void _onTapCancel() {
     if (_gestureIsReported) return;
     _cancelPendingTapDown();
-    _releaseTapReportedButtons();
-  }
-
-  void _releaseTapReportedButtons() {
-    final position = _lastPointerDownPosition;
-    if (position != null) {
-      for (final button in _tapReportedButtons) {
-        renderTerminal.mouseEvent(
-          button,
-          TerminalMouseButtonState.up,
-          position,
-        );
-      }
-    }
-    _tapReportedButtons.clear();
+    _tapPresses.clear();
   }
 
   /// A press handled here begins, unless a press the program took is still
@@ -321,12 +326,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   void _executePendingTapDown() {
     if (_pendingTapDownDetails != null) {
       final pendingDetails = _pendingTapDownDetails!;
-      _tapDown(
-        widget.onTapDown,
-        pendingDetails,
-        TerminalMouseButton.left,
-        forceCallback: true,
-      );
+      _tapDown(widget.onTapDown, pendingDetails, TerminalMouseButton.left);
       if (_isPointerKindMouse(pendingDetails.kind)) {
         _mouseTapDownDispatched = true;
         _mouseSelectionLastPosition = pendingDetails.localPosition;
@@ -612,11 +612,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       geometry.startAnchor,
       startHandleType,
     );
-    considerHandle(
-      _DragHandleType.end,
-      geometry.endAnchor,
-      endHandleType,
-    );
+    considerHandle(_DragHandleType.end, geometry.endAnchor, endHandleType);
 
     return bestMatch?.$1 ?? _DragHandleType.none;
   }
@@ -758,7 +754,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     // Kept on the screen: a drag that leaves it still ends somewhere the
     // program can be told about, release included.
     final screen = renderTerminal.getScreenCellOffset(local);
-    final cell = CellOffset(screen.x, screen.y.clamp(0, terminal.viewHeight - 1));
+    final cell = CellOffset(
+      screen.x,
+      screen.y.clamp(0, terminal.viewHeight - 1),
+    );
     final keyboard = HardwareKeyboard.instance;
     final modifiers = TerminalMouseModifiers(
       shift: keyboard.isShiftPressed,
@@ -773,7 +772,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         if (wasDown != isDown) {
           terminal.mouseInput(
             button,
-            isDown ? TerminalMouseButtonState.down : TerminalMouseButtonState.up,
+            isDown
+                ? TerminalMouseButtonState.down
+                : TerminalMouseButtonState.up,
             cell,
             modifiers: modifiers,
           );
@@ -984,24 +985,16 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   void _tapDown(
     GestureTapDownCallback? callback,
     TapDownDetails details,
-    TerminalMouseButton button, {
-    bool forceCallback = false,
-  }) {
-    var handled = false;
-    // A mouse is reported by [_reportPointer], from the pointer itself.
+    TerminalMouseButton button,
+  ) {
+    // A mouse is reported by [_reportPointer], from the pointer itself; a
+    // touch when it is lifted, by [_tapUp].
     if (details.kind != PointerDeviceKind.mouse &&
         _shouldSendTapEvent &&
         !_isNearSelection(details.localPosition)) {
-      handled = renderTerminal.mouseEvent(
-        button,
-        TerminalMouseButtonState.down,
-        details.localPosition,
-      );
-      if (handled) _tapReportedButtons.add(button);
+      _tapPresses[button] = details.localPosition;
     }
-    if (!handled || forceCallback) {
-      callback?.call(details);
-    }
+    callback?.call(details);
   }
 
   void _tapUp(
@@ -1011,7 +1004,16 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     bool forceCallback = false,
   }) {
     var handled = false;
-    if (_tapReportedButtons.remove(button)) {
+    final press = _tapPresses.remove(button);
+    // Taken back if the terminal stopped taking input while the finger was
+    // down: the program is told of both halves of a click or of neither.
+    if (press != null &&
+        _shouldSendTapEvent &&
+        renderTerminal.mouseEvent(
+          button,
+          TerminalMouseButtonState.down,
+          press,
+        )) {
       handled = renderTerminal.mouseEvent(
         button,
         TerminalMouseButtonState.up,
@@ -1077,7 +1079,8 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       localPosition = _mouseSelectionLastPosition!;
     } else if (_mouseSelectionBase != null) {
       final baseOffset = renderTerminal.getOffset(_mouseSelectionBase!);
-      localPosition = baseOffset +
+      localPosition =
+          baseOffset +
           Offset(
             renderTerminal.cellSize.width / 2,
             renderTerminal.cellSize.height / 2,
@@ -1113,8 +1116,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
     _cancelPendingTapDown();
 
-    final hasSelection =
-        _selectedRange != null && !_selectedRange!.isCollapsed;
+    final hasSelection = _selectedRange != null && !_selectedRange!.isCollapsed;
 
     if (widget.showToolbar && hasSelection) {
       final Rect? rect = _currentSelectionGlobalRect();
@@ -1207,9 +1209,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       _isMouseDeviceDown = true;
       _blockSelection = HardwareKeyboard.instance.isAltPressed;
       _mousePointerKind = details.kind;
-      _mouseSelectionBase = renderTerminal.getCellOffset(
-        details.localPosition,
-      );
+      _mouseSelectionBase = renderTerminal.getCellOffset(details.localPosition);
       _isMouseSelectionInProgress = false;
       _mouseSelectionLastPosition = details.localPosition;
       _mouseTapDownDispatched = false;
@@ -1221,8 +1221,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     final tapCount = _consecutiveTapCount;
     final cellOffset = renderTerminal.getCellOffset(details.localPosition);
 
-    final hasSelection =
-        _selectedRange != null && !_selectedRange!.isCollapsed;
+    final hasSelection = _selectedRange != null && !_selectedRange!.isCollapsed;
 
     // Shift held asks for a bigger selection rather than a new one, and says
     // so plainly enough to come before the handles: extending backwards means
@@ -1500,7 +1499,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     } else {
       renderTerminal.selectBufferRange(normalized, mode: SelectionMode.line);
     }
-    
+
     _syncSelectionFromController();
   }
 
@@ -1511,10 +1510,6 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     _dragHandleFixedPoint = null;
     _isDraggingHandle = false;
   }
-
-
-
-
 
   /// Anchors a mouse selection that [onTapDown] never got to anchor.
   ///
@@ -1549,7 +1544,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   void onScaleStart(ScaleStartDetails details) {
     // Whatever this turns out to be, it is not the click being held back.
     _cancelPendingTapDown();
-    _releaseTapReportedButtons();
+    _tapPresses.clear();
+    _twoFingerTouch =
+        details.kind == PointerDeviceKind.touch ||
+        details.kind == PointerDeviceKind.stylus;
 
     _anchorMouseSelectionIfNeeded();
 
@@ -1598,6 +1596,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       _longPressInitialCellOffset = null;
       _originTextSize = terminalView.textSizeNoti.value;
     }
+    // A finger added or lifted starts the gesture again.
+    _twoFinger = _TwoFingerGesture.undecided;
+    _twoFingerTravel = 0;
+    _twoFingerLines.reset();
   }
 
   void onScaleUpdate(ScaleUpdateDetails details) {
@@ -1614,12 +1616,83 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         _handleMouseSelectionUpdate(details.localFocalPoint)) {
       return;
     } else if (details.pointerCount == 2 &&
-        details.scale != 1.0 &&
         !_isDraggingHandle &&
         !_isDragHandleReady) {
-      // Two fingers, which is the font size.
-      _handleZoomUpdate(details);
+      _handleTwoFingerUpdate(details);
     }
+  }
+
+  /// How far two fingers move together, or apart, before the gesture is
+  /// taken for a drag or a pinch.
+  static const _twoFingerDragSlop = 18.0;
+  static const _twoFingerPinchSlop = 0.08;
+
+  /// Two fingers: a pinch is the font size, a drag the scrollback.
+  void _handleTwoFingerUpdate(ScaleUpdateDetails details) {
+    if (!_twoFingerTouch) {
+      _handleZoomUpdate(details);
+      return;
+    }
+    if (_twoFinger == _TwoFingerGesture.undecided) {
+      _twoFingerTravel += details.focalPointDelta.dy;
+      if ((details.scale - 1).abs() >= _twoFingerPinchSlop) {
+        _twoFinger = _TwoFingerGesture.pinch;
+        // The size grows from here, not by the spread it took to decide.
+        _originTextSize =
+            terminalView.textSizeNoti.value / math.pow(details.scale, 0.3);
+      } else if (_twoFingerTravel.abs() >= _twoFingerDragSlop &&
+          // Where the program does not take the scroll, the scrollable has
+          // the drag, and this one stays a pinch to be.
+          terminalWantsScroll(terminalView.widget.terminal)) {
+        _twoFinger = _TwoFingerGesture.drag;
+        _scrollScrollbackBy(_twoFingerTravel);
+        return;
+      }
+    }
+    switch (_twoFinger) {
+      case _TwoFingerGesture.pinch:
+        _handleZoomUpdate(details);
+      case _TwoFingerGesture.drag:
+        _scrollScrollbackBy(details.focalPointDelta.dy);
+      case _TwoFingerGesture.undecided:
+        break;
+    }
+  }
+
+  /// Moves the scrollback with fingers that moved [dy], when the program in
+  /// the terminal has the one-finger drag for itself: the scrollable does not
+  /// scroll then, and this is the way left to the history above it. The
+  /// alternate screen has none, so there the drag is the program's scroll, as
+  /// one finger's is.
+  void _scrollScrollbackBy(double dy) {
+    final terminal = terminalView.widget.terminal;
+    if (!terminalWantsScroll(terminal)) return;
+    if (terminal.isUsingAltBuffer) {
+      if (terminalView.widget.readOnly) return;
+      // Three lines of travel a line, as one finger.
+      final lines = _twoFingerLines.add(-dy, renderTerminal.lineHeight * 3);
+      final position = renderTerminal.getScreenCellOffset(
+        _lastPointerDownPosition ?? Offset.zero,
+      );
+      for (var i = 0; i < lines.abs(); i++) {
+        sendTerminalScroll(
+          terminal,
+          up: lines < 0,
+          position: position,
+          simulateScroll: terminalView.widget.simulateScroll,
+        );
+      }
+      return;
+    }
+    final controller = widget.scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    position.jumpTo(
+      (position.pixels - dy).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
   }
 
   void onScaleEnd(ScaleEndDetails details) {
@@ -1715,7 +1788,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   void _onLongPressStart(LongPressStartDetails details) {
     // This is a long press, not the click being held back.
     _cancelPendingTapDown();
-    _releaseTapReportedButtons();
+    _tapPresses.clear();
 
     // A handle is armed, and a long press on one starts nothing: adjusting a
     // selection is what its handles are for. The release puts its menu up.
@@ -1800,9 +1873,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     // Whole words, since the press took one. The word it started on stays in
     // however far the finger travels, which is what stops the selection
     // collapsing the moment it moves back over its own start.
-    _applySelection(
-      _rangeFor(_longPressInitialCellOffset!, currentCellOffset),
-    );
+    _applySelection(_rangeFor(_longPressInitialCellOffset!, currentCellOffset));
 
     terminalView.updateAutoScroll(
       details.localPosition,
@@ -1890,3 +1961,5 @@ class _SelectionGeometry {
   final Offset startAnchor;
   final Offset endAnchor;
 }
+
+enum _TwoFingerGesture { undecided, pinch, drag }
