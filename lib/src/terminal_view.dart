@@ -306,6 +306,7 @@ class TerminalViewState extends State<TerminalView>
       shortcuts: widget.shortcuts ?? defaultTerminalShortcuts,
     );
     widget.terminal.addListener(_handleTerminalChange);
+    widget.terminal.addInputListener(_handleTerminalInput);
     _controller.addListener(_handleSelectionChange);
     _selectionAnimation.addListener(_applySelectionAnimation);
     _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
@@ -327,7 +328,9 @@ class TerminalViewState extends State<TerminalView>
     }
     if (oldWidget.terminal != widget.terminal) {
       oldWidget.terminal.removeListener(_handleTerminalChange);
+      oldWidget.terminal.removeInputListener(_handleTerminalInput);
       widget.terminal.addListener(_handleTerminalChange);
+      widget.terminal.addInputListener(_handleTerminalInput);
       _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
       _prevMouseMode = widget.terminal.mouseMode;
       _updateCursorBlink(resetVisible: true);
@@ -378,6 +381,7 @@ class TerminalViewState extends State<TerminalView>
     _selectionAnimation.dispose();
     _controller.removeListener(_handleSelectionChange);
     widget.terminal.removeListener(_handleTerminalChange);
+    widget.terminal.removeInputListener(_handleTerminalInput);
     _focusNode.removeListener(_handleFocusChange);
     if (widget.focusNode == null) {
       _focusNode.dispose();
@@ -484,14 +488,14 @@ class TerminalViewState extends State<TerminalView>
         keyboardAppearance: widget.keyboardAppearance,
         deleteDetection: widget.deleteDetection,
         enableSuggestions: widget.enableSuggestions,
-        onInsert: _onInsert,
-        onDelete: () {
+        onInsert: (text) => _fromTextInput(() => _onInsert(text), text),
+        onDelete: () => _fromTextInput(() {
           _scrollToBottom();
           widget.terminal.keyInput(TerminalKey.backspace);
           _updateCursorBlink(resetVisible: true);
-        },
+        }),
         onComposing: _onComposing,
-        onAction: (action) {
+        onAction: (action) => _fromTextInput(() {
           _scrollToBottom();
           // Android sends TextInputAction.newline when the user presses the virtual keyboard's enter key.
           if (action == TextInputAction.done ||
@@ -499,7 +503,7 @@ class TerminalViewState extends State<TerminalView>
             widget.terminal.keyInput(TerminalKey.enter);
             _updateCursorBlink(resetVisible: true);
           }
-        },
+        }),
         onKeyEvent: _handleKeyEvent,
         readOnly: widget.readOnly,
         toolbarBuilder: widget.toolbarBuilder,
@@ -737,6 +741,39 @@ class TerminalViewState extends State<TerminalView>
     widget.onSecondaryTapUp?.call(details, offset);
   }
 
+  /// Whether what the terminal is sent now comes from the text input
+  /// connection, whose buffer already knows of it.
+  bool _sendingTextInput = false;
+
+  /// The text the connection is inserting, when it is: a key handler that
+  /// sends something else for it — a modifier from the host's key row turning
+  /// `w` into ^W — puts on the line what the buffer does not hold.
+  String? _insertingText;
+
+  void _fromTextInput(void Function() send, [String? text]) {
+    // Nested when a send puts back what a composition took off the line.
+    final (wasSending, wasInserting) = (_sendingTextInput, _insertingText);
+    _sendingTextInput = true;
+    _insertingText = text;
+    try {
+      send();
+    } finally {
+      _sendingTextInput = wasSending;
+      _insertingText = wasInserting;
+    }
+  }
+
+  /// Input about to change the line the connection's buffer mirrors without
+  /// passing through it: a hardware key, the host's key row or snippets, a
+  /// paste, or what a key handler made of an insert.
+  void _handleTerminalInput(String output) {
+    final inserting = _insertingText;
+    if (_sendingTextInput && (inserting == null || inserting == output)) {
+      return;
+    }
+    _customTextEditKey.currentState?.lineChanged();
+  }
+
   bool get hasInputConnection {
     return _customTextEditKey.currentState?.hasInputConnection == true;
   }
@@ -952,9 +989,11 @@ class TerminalViewState extends State<TerminalView>
         : elapsed - _autoScrollLastTick;
     _autoScrollLastTick = elapsed;
 
-    final target = (position.pixels +
-            _autoScrollVelocity * dt.inMicroseconds / 1e6)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final target =
+        (position.pixels + _autoScrollVelocity * dt.inMicroseconds / 1e6).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
 
     // `jumpTo` rather than `animateTo`: the ticker is already the animation,
     // and starting another one per frame is what made this stutter.
@@ -1014,7 +1053,6 @@ class _TerminalView extends LeafRenderObjectWidget {
   final bool cursorBlinkVisible;
 
   final bool alwaysShowCursor;
-
 
   final EditableRectCallback? onEditableRect;
 

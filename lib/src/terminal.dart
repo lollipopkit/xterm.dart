@@ -262,6 +262,26 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     notifyListeners();
   }
 
+  final _inputListeners = <void Function(String output)>[];
+
+  /// Calls [listener] with every key, character, text, paste or mouse report
+  /// about to be sent to the program — what a line being edited is changed by — before it
+  /// goes. A text input connection that mirrors the line is told this way of
+  /// input that did not pass through it, in time to put back on the line what
+  /// it had taken off.
+  void addInputListener(void Function(String output) listener) =>
+      _inputListeners.add(listener);
+
+  void removeInputListener(void Function(String output) listener) =>
+      _inputListeners.remove(listener);
+
+  void _input(String output) {
+    for (final listener in List.of(_inputListeners)) {
+      listener(output);
+    }
+    onOutput?.call(output);
+  }
+
   /// Sends a key event to the underlying program.
   ///
   /// See also:
@@ -287,7 +307,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     );
 
     if (output != null) {
-      onOutput?.call(output);
+      _input(output);
       return true;
     }
 
@@ -306,21 +326,21 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
       // A(65) ~ Z(90)
       if (charCode >= Ascii.A && charCode <= Ascii.Z) {
         final output = charCode - Ascii.A + 1;
-        onOutput?.call(String.fromCharCode(output));
+        _input(String.fromCharCode(output));
         return true;
       }
 
       // a(97) ~ z(122)
       if (charCode >= Ascii.a && charCode <= Ascii.z) {
         final output = charCode - Ascii.a + 1;
-        onOutput?.call(String.fromCharCode(output));
+        _input(String.fromCharCode(output));
         return true;
       }
 
       // [(91) ~ _(95)
       if (charCode >= Ascii.openBracket && charCode <= Ascii.underscore) {
         final output = charCode - Ascii.openBracket + 27;
-        onOutput?.call(String.fromCharCode(output));
+        _input(String.fromCharCode(output));
         return true;
       }
     }
@@ -329,7 +349,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     // ESC a and Alt+. is ESC ., which readline reads as M-a and M-.
     if (alt && platform != TerminalTargetPlatform.macos) {
       if (charCode >= Ascii.space && charCode != Ascii.DEL) {
-        onOutput?.call(String.fromCharCodes([Ascii.ESC, charCode]));
+        _input(String.fromCharCodes([Ascii.ESC, charCode]));
         return true;
       }
     }
@@ -348,7 +368,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
       return;
     }
 
-    onOutput?.call(text);
+    _input(text);
   }
 
   /// Reports terminal view focus changes to the application when enabled.
@@ -377,7 +397,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     }
 
     if (_bracketedPasteMode) {
-      onOutput?.call(_emitter.bracketedPaste(text));
+      _input(_emitter.bracketedPaste(text));
     } else {
       textInput(text);
     }
@@ -409,7 +429,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
       ),
     );
     if (output != null) {
-      onOutput?.call(output);
+      _input(output);
       return true;
     }
 
