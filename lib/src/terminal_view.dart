@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -15,6 +16,7 @@ import 'package:xterm/src/ui/custom_text_edit.dart';
 import 'package:xterm/src/ui/gesture/gesture_handler.dart';
 import 'package:xterm/src/ui/input_map.dart';
 import 'package:xterm/src/ui/keyboard_listener.dart';
+import 'package:xterm/src/ui/prediction_overlay.dart';
 import 'package:xterm/src/ui/render.dart';
 import 'package:xterm/src/ui/scroll_handler.dart';
 import 'package:xterm/src/ui/shortcut/actions.dart';
@@ -64,6 +66,7 @@ class TerminalView extends StatefulWidget {
     this.onPaste,
     this.onPasteText,
     this.onCopyFailed,
+    this.predictionOverlay,
   });
 
   /// The underlying terminal that this widget renders.
@@ -195,6 +198,10 @@ class TerminalView extends StatefulWidget {
   /// A copy the clipboard refused: the selection stays, and nothing else says
   /// so unless this does.
   final void Function(Object error, StackTrace stack)? onCopyFailed;
+
+  /// Optional speculative local-echo overlay painted above the viewport
+  /// without mutating [terminal] (e.g. Mosh prediction).
+  final ValueListenable<TerminalPredictionOverlay>? predictionOverlay;
 
   @override
   State<TerminalView> createState() => TerminalViewState();
@@ -454,6 +461,7 @@ class TerminalViewState extends State<TerminalView>
                           alwaysShowCursor: widget.alwaysShowCursor,
                           onEditableRect: _onEditableRect,
                           composingText: composingText,
+                          predictionOverlay: widget.predictionOverlay,
                         ),
                       );
                     },
@@ -1024,6 +1032,7 @@ class _TerminalView extends LeafRenderObjectWidget {
     required this.alwaysShowCursor,
     this.onEditableRect,
     this.composingText,
+    this.predictionOverlay,
   });
 
   final Terminal terminal;
@@ -1058,6 +1067,8 @@ class _TerminalView extends LeafRenderObjectWidget {
 
   final String? composingText;
 
+  final ValueListenable<TerminalPredictionOverlay>? predictionOverlay;
+
   @override
   RenderTerminal createRenderObject(BuildContext context) {
     return RenderTerminal(
@@ -1077,6 +1088,7 @@ class _TerminalView extends LeafRenderObjectWidget {
       alwaysShowCursor: alwaysShowCursor,
       onEditableRect: onEditableRect,
       composingText: composingText,
+      predictionOverlay: predictionOverlay,
     );
   }
 
@@ -1098,7 +1110,8 @@ class _TerminalView extends LeafRenderObjectWidget {
       ..cursorBlinkVisible = cursorBlinkVisible
       ..alwaysShowCursor = alwaysShowCursor
       ..onEditableRect = onEditableRect
-      ..composingText = composingText;
+      ..composingText = composingText
+      ..predictionOverlay = predictionOverlay;
   }
 }
 
