@@ -1,6 +1,7 @@
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -15,10 +16,12 @@ import 'package:xterm/src/core/mouse/button_state.dart';
 import 'package:xterm/src/terminal.dart';
 import 'package:xterm/src/ui/controller.dart';
 import 'package:xterm/src/ui/painter.dart';
+import 'package:xterm/src/ui/prediction_overlay.dart';
 import 'package:xterm/src/ui/selection_mode.dart';
 import 'package:xterm/src/ui/terminal_size.dart';
 import 'package:xterm/src/ui/terminal_text_style.dart';
 import 'package:xterm/src/ui/terminal_theme.dart';
+import 'package:xterm/src/utils/unicode_width.dart';
 
 typedef EditableRectCallback = void Function(Rect rect, Rect caretRect);
 
@@ -40,6 +43,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     required this._alwaysShowCursor,
     this._onEditableRect,
     this._composingText,
+    this._predictionOverlay,
   }) : _painter = TerminalPainter(
          theme: theme,
          textStyle: textStyle,
@@ -194,6 +198,20 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     markNeedsPaint();
   }
 
+  ValueListenable<TerminalPredictionOverlay>? _predictionOverlay;
+  set predictionOverlay(ValueListenable<TerminalPredictionOverlay>? value) {
+    if (value == _predictionOverlay) return;
+    if (attached) {
+      _predictionOverlay?.removeListener(_onPredictionOverlayChange);
+    }
+    _predictionOverlay = value;
+    if (attached) {
+      _predictionOverlay?.addListener(_onPredictionOverlayChange);
+    }
+    markNeedsPaint();
+    _notifyEditableRect();
+  }
+
   TerminalSize? _viewportSize;
 
   final TerminalPainter _painter;
@@ -220,6 +238,11 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     markNeedsLayout();
   }
 
+  void _onPredictionOverlayChange() {
+    markNeedsPaint();
+    _notifyEditableRect();
+  }
+
   @override
   final isRepaintBoundary = true;
 
@@ -230,6 +253,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _terminal.addListener(_onTerminalChange);
     _controller.addListener(_onControllerUpdate);
     _focusNode.addListener(_onFocusChange);
+    _predictionOverlay?.addListener(_onPredictionOverlayChange);
     // A settle dropped while detached; the viewport kept its new size.
     final cells = _viewportSize;
     if (cells != null &&
@@ -246,6 +270,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _terminal.removeListener(_onTerminalChange);
     _controller.removeListener(_onControllerUpdate);
     _focusNode.removeListener(_onFocusChange);
+    _predictionOverlay?.removeListener(_onPredictionOverlayChange);
   }
 
   @override
@@ -697,11 +722,36 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     return -_scrollOffset + _padding.top;
   }
 
+  TerminalPredictionOverlay? get _activePredictionOverlay {
+    if (_terminal.isUsingAltBuffer) return null;
+    final overlay = _predictionOverlay?.value;
+    if (overlay == null || overlay.isEmpty) return null;
+    return overlay;
+  }
+
+  /// Effective cursor cell coordinates (`col`, `absLine`), incorporating any
+  /// speculative prediction cursor so both cursor painting and IME placement
+  /// track local echo.
+  (int col, int absLine) get _effectiveCursorCell {
+    final overlay = _activePredictionOverlay;
+    if (overlay != null &&
+        overlay.cursorRow != null &&
+        overlay.cursorCol != null) {
+      return (
+        overlay.cursorCol!.clamp(0, max(0, _terminal.viewWidth - 1)),
+        _terminal.buffer.scrollBack +
+            overlay.cursorRow!.clamp(0, max(0, _terminal.viewHeight - 1)),
+      );
+    }
+    return (_terminal.buffer.cursorX, _terminal.buffer.absoluteCursorY);
+  }
+
   /// The offset of the cursor from the top left corner of this render object.
   Offset get cursorOffset {
+    final (col, absLine) = _effectiveCursorCell;
     return Offset(
-      _terminal.buffer.cursorX * _painter.cellSize.width + _padding.left,
-      _terminal.buffer.absoluteCursorY * _painter.cellSize.height + _lineOffset,
+      col * _painter.cellSize.width + _padding.left,
+      absLine * _painter.cellSize.height + _lineOffset,
     );
   }
 
@@ -730,6 +780,35 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     final effectFirstLine = firstLine.clamp(0, lines.length - 1);
     final effectLastLine = lastLine.clamp(0, lines.length - 1);
 
+    final overlay = _activePredictionOverlay;
+    Map<int, Set<int>>? maskedByLine;
+    if (overlay != null && overlay.cells.isNotEmpty) {
+      final scrollBack = _terminal.buffer.scrollBack;
+      final viewWidth = _terminal.viewWidth;
+      final viewHeight = _terminal.viewHeight;
+      for (final cell in overlay.cells) {
+        if (cell.row < 0 ||
+            cell.row >= viewHeight ||
+            cell.col < 0 ||
+            cell.col >= viewWidth) {
+          continue;
+        }
+        final absLine = scrollBack + cell.row;
+        if (absLine < effectFirstLine || absLine > effectLastLine) continue;
+        final cols = (maskedByLine ??= <int, Set<int>>{}).putIfAbsent(
+          absLine,
+          () => <int>{},
+        );
+        cols.add(cell.col);
+        final span = cell.char.isEmpty
+            ? 1
+            : max(1, unicodeWidth.wcwidth(cell.char.runes.first));
+        if (span > 1 && cell.col + 1 < viewWidth) {
+          cols.add(cell.col + 1);
+        }
+      }
+    }
+
     for (var i = effectFirstLine; i <= effectLastLine; i++) {
       _painter.paintLine(
         canvas,
@@ -739,11 +818,23 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
         ),
         lines[i],
         reverseDisplay: _terminal.reverseDisplayMode,
+        maskedColumns: maskedByLine?[i],
       );
     }
 
-    if (_terminal.buffer.absoluteCursorY >= effectFirstLine &&
-        _terminal.buffer.absoluteCursorY <= effectLastLine) {
+    if (overlay != null && overlay.cells.isNotEmpty) {
+      _paintPredictionOverlay(
+        canvas,
+        offset,
+        overlay,
+        effectFirstLine,
+        effectLastLine,
+      );
+    }
+
+    final (_, paintCursorAbsY) = _effectiveCursorCell;
+    if (paintCursorAbsY >= effectFirstLine &&
+        paintCursorAbsY <= effectLastLine) {
       if (_isComposingText) {
         _paintComposingText(canvas, offset + cursorOffset);
       }
@@ -779,6 +870,68 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
         effectFirstLine,
         effectLastLine,
       );
+    }
+  }
+
+  /// Paints speculative local-echo cells over the viewport without modifying
+  /// the terminal buffer. Underlying glyphs in covered columns are already
+  /// skipped by [TerminalPainter.paintLine], preserving transparent backgrounds
+  /// and reverse-display colors.
+  void _paintPredictionOverlay(
+    Canvas canvas,
+    Offset offset,
+    TerminalPredictionOverlay overlay,
+    int firstLine,
+    int lastLine,
+  ) {
+    final cellWidth = _painter.cellSize.width;
+    final charHeight = _painter.cellSize.height;
+    final scrollBack = _terminal.buffer.scrollBack;
+    final viewWidth = _terminal.viewWidth;
+    final viewHeight = _terminal.viewHeight;
+    final fgColor = _terminal.reverseDisplayMode
+        ? _painter.resolveBackgroundColor(_terminal.cursor.background)
+        : _painter.resolveForegroundColor(_terminal.cursor.foreground);
+
+    for (final cell in overlay.cells) {
+      if (cell.row < 0 ||
+          cell.row >= viewHeight ||
+          cell.col < 0 ||
+          cell.col >= viewWidth) {
+        continue;
+      }
+      final absLine = scrollBack + cell.row;
+      if (absLine < firstLine || absLine > lastLine) {
+        continue;
+      }
+      if (cell.char.isEmpty || cell.char == ' ') {
+        continue;
+      }
+
+      final dx = offset.dx + cell.col * cellWidth + _padding.left;
+      final dy =
+          offset.dy + (absLine * charHeight + _lineOffset).truncateToDouble();
+      final charWidthCells = max(
+        1,
+        unicodeWidth.wcwidth(cell.char.runes.first),
+      );
+      final maxCols = viewWidth - cell.col;
+      final spanWidth = cellWidth * min(charWidthCells, maxCols);
+
+      final style = _painter.textStyle.toTextStyle(
+        color: fgColor,
+        underline: cell.underline,
+      );
+      final builder = ParagraphBuilder(style.getParagraphStyle());
+      builder.pushStyle(style.getTextStyle(textScaler: _painter.textScaler));
+      builder.addText(cell.char);
+      final paragraph = builder.build()
+        ..layout(ParagraphConstraints(width: spanWidth + cellWidth));
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(dx, dy, spanWidth, charHeight));
+      canvas.drawParagraph(paragraph, Offset(dx, dy));
+      canvas.restore();
+      paragraph.dispose();
     }
   }
 

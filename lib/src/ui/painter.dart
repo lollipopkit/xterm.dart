@@ -299,9 +299,10 @@ class TerminalPainter {
     Offset offset,
     BufferLine line, {
     bool reverseDisplay = false,
+    Set<int>? maskedColumns,
   }) {
     _paintBackgrounds(canvas, offset, line, reverseDisplay);
-    _paintForegrounds(canvas, offset, line, reverseDisplay);
+    _paintForegrounds(canvas, offset, line, reverseDisplay, maskedColumns);
     _flushSprites(canvas);
   }
 
@@ -391,16 +392,22 @@ class TerminalPainter {
     Canvas canvas,
     Offset offset,
     BufferLine line,
-    bool reverseDisplay,
-  ) {
+    bool reverseDisplay, [
+    Set<int>? maskedColumns,
+  ]) {
     for (var i = 0; i < line.length; i++) {
       // As in [_paintBackgrounds], the fields are read one at a time rather
       // than through a CellData.
       final content = line.getContent(i);
       final charCode = content & CellContent.codepointMask;
       final flags = line.getAttributes(i);
+      final cellWidth = content >> CellContent.widthShift;
 
-      if (charCode == 0 || flags & CellFlags.invisible != 0) {
+      if (charCode == 0 ||
+          flags & CellFlags.invisible != 0 ||
+          (maskedColumns != null &&
+              (maskedColumns.contains(i) ||
+                  (cellWidth > 1 && maskedColumns.contains(i + 1))))) {
         _flushRun(canvas, offset);
         continue;
       }
