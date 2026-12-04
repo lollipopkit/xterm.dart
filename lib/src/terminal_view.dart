@@ -314,6 +314,7 @@ class TerminalViewState extends State<TerminalView>
     );
     widget.terminal.addListener(_handleTerminalChange);
     widget.terminal.addInputListener(_handleTerminalInput);
+    widget.terminal.updateColorScheme(widget.theme.toColorScheme());
     _controller.addListener(_handleSelectionChange);
     _selectionAnimation.addListener(_applySelectionAnimation);
     _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
@@ -345,6 +346,10 @@ class TerminalViewState extends State<TerminalView>
       if (oldWidget.controller == widget.controller) {
         _controller.clearSelection();
       }
+    }
+    if (oldWidget.terminal != widget.terminal ||
+        oldWidget.theme != widget.theme) {
+      widget.terminal.updateColorScheme(widget.theme.toColorScheme());
     }
     if (oldWidget.controller != widget.controller) {
       // The selection listener moves with the controller: left on the old one

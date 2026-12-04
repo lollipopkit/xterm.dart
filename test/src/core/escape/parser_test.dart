@@ -722,5 +722,81 @@ void main() {
 
       verify(handler.designateCharset(3, 'B'.codeUnitAt(0)));
     });
+
+    test('parses OSC 10/11/12 queries with terminator preservation', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]10;?\x07\x1b]11;?\x1b\\\x1b]12;?\u009c');
+
+      verifyInOrder([
+        handler.queryDynamicColor(10, OscTerminator.bel),
+        handler.queryDynamicColor(11, OscTerminator.st),
+        handler.queryDynamicColor(12, OscTerminator.st),
+      ]);
+      verifyNever(handler.unknownOSC(any, any));
+    });
+
+    test('parses chained OSC 10/11/12 queries and skips empty slots', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]10;?;?;?;?\x07\x1b]10;;?\x1b\\');
+
+      verifyInOrder([
+        handler.queryDynamicColor(10, OscTerminator.bel),
+        handler.queryDynamicColor(11, OscTerminator.bel),
+        handler.queryDynamicColor(12, OscTerminator.bel),
+        handler.queryDynamicColor(11, OscTerminator.st),
+      ]);
+    });
+
+    test('forwards non-query OSC 10/11/12 and OSC 4 to unknownOSC', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]11;rgb:0000/0000/0000\x07\x1b]4;0;rgb:00/00/00\x07');
+
+      verifyInOrder([
+        handler.unknownOSC('11', ['rgb:0000/0000/0000']),
+        handler.unknownOSC('4', ['0', 'rgb:00/00/00']),
+      ]);
+      verifyNever(handler.queryDynamicColor(any, any));
+      verifyNever(handler.queryPaletteColor(any, any));
+    });
+
+    test('parses multi-pair OSC 4 palette queries and skips invalid entries', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]4;0;?;15;?;256;?;bad;?;232;?\x07');
+
+      verifyInOrder([
+        handler.queryPaletteColor(0, OscTerminator.bel),
+        handler.queryPaletteColor(15, OscTerminator.bel),
+        handler.queryPaletteColor(232, OscTerminator.bel),
+      ]);
+      verifyNever(handler.queryPaletteColor(256, any));
+    });
+
+    test('parses CSI ? 996 n, DEC Mode 2031, and DECRQM', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write(
+        '\x1b[?996n\x1b[996n\x1b[?2031h\x1b[?2031l'
+        '\x1b[?2031\$p\x1b[4\$p\x1b[?!p',
+      );
+
+      verifyInOrder([
+        handler.sendColorScheme(),
+        handler.setColorSchemeUpdatesMode(true),
+        handler.setColorSchemeUpdatesMode(false),
+        handler.requestMode(2031, isPrivate: true),
+        handler.requestMode(4, isPrivate: false),
+        handler.unknownCSI('p'.codeUnitAt(0)),
+      ]);
+      verifyNoMoreInteractions(handler);
+    });
   });
 }

@@ -60,6 +60,9 @@ class _TestTerminalState implements TerminalState {
 
   @override
   bool get bracketedPasteMode => false;
+
+  @override
+  bool get colorSchemeUpdatesMode => false;
 }
 
 void main() {

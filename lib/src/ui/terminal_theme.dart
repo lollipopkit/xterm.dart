@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:xterm/src/core/color_scheme.dart';
 
 class TerminalTheme {
   const TerminalTheme({
@@ -56,6 +57,51 @@ class TerminalTheme {
   final Color searchHitBackground;
   final Color searchHitBackgroundCurrent;
   final Color searchHitForeground;
+
+  /// Converts this theme into the [TerminalColorScheme] reported to programs
+  /// via `OSC 4 / 10 / 11 / 12`, `CSI ? 996 n`, and DEC Mode 2031.
+  ///
+  /// When [background] is fully transparent (e.g. a view over a background
+  /// image that passes `Colors.transparent`), dark/light and fallback
+  /// background are inferred from [foreground] luminance rather than treating
+  /// `0x00000000` as black.
+  TerminalColorScheme toColorScheme() {
+    final fgRgb = foreground.toARGB32() & 0xFFFFFF;
+    final bgOpaque = background.a > 0;
+    final bool dark;
+    final int bgRgb;
+    if (bgOpaque) {
+      bgRgb = background.toARGB32() & 0xFFFFFF;
+      dark = TerminalColorScheme.isDarkRgb(bgRgb);
+    } else {
+      dark = !TerminalColorScheme.isDarkRgb(fgRgb);
+      bgRgb = dark ? 0x000000 : 0xFFFFFF;
+    }
+    return TerminalColorScheme(
+      foreground: fgRgb,
+      background: bgRgb,
+      cursor: cursor.toARGB32() & 0xFFFFFF,
+      palette: [
+        black.toARGB32() & 0xFFFFFF,
+        red.toARGB32() & 0xFFFFFF,
+        green.toARGB32() & 0xFFFFFF,
+        yellow.toARGB32() & 0xFFFFFF,
+        blue.toARGB32() & 0xFFFFFF,
+        magenta.toARGB32() & 0xFFFFFF,
+        cyan.toARGB32() & 0xFFFFFF,
+        white.toARGB32() & 0xFFFFFF,
+        brightBlack.toARGB32() & 0xFFFFFF,
+        brightRed.toARGB32() & 0xFFFFFF,
+        brightGreen.toARGB32() & 0xFFFFFF,
+        brightYellow.toARGB32() & 0xFFFFFF,
+        brightBlue.toARGB32() & 0xFFFFFF,
+        brightMagenta.toARGB32() & 0xFFFFFF,
+        brightCyan.toARGB32() & 0xFFFFFF,
+        brightWhite.toARGB32() & 0xFFFFFF,
+      ],
+      isDark: dark,
+    );
+  }
 
   // By value, for the same reason as `TerminalStyle`: a theme copied into a
   // new instance with nothing changed must not empty the paint caches.

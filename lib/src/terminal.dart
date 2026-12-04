@@ -4,6 +4,7 @@ import 'package:xterm/src/base/observable.dart';
 import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/buffer/line.dart';
+import 'package:xterm/src/core/color_scheme.dart';
 import 'package:xterm/src/core/cursor.dart';
 import 'package:xterm/src/core/cursor_type.dart';
 import 'package:xterm/src/core/escape/emitter.dart';
@@ -95,7 +96,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     this.onStatus,
     this.reflowEnabled = true,
     this.wordSeparators,
-  });
+    TerminalColorScheme? colorScheme,
+  }) : _colorScheme = colorScheme ?? TerminalColorScheme.defaultDark;
 
   late final _parser = EscapeParser(this);
 
@@ -162,6 +164,10 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   bool _altBufferMouseScrollMode = false;
 
   bool _bracketedPasteMode = false;
+
+  bool _colorSchemeUpdatesMode = false;
+
+  TerminalColorScheme _colorScheme;
 
   /* State getters */
 
@@ -230,6 +236,27 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   bool get bracketedPasteMode => _bracketedPasteMode;
+
+  @override
+  bool get colorSchemeUpdatesMode => _colorSchemeUpdatesMode;
+
+  /// The color palette and dark/light appearance reported in response to
+  /// `OSC 4 / 10 / 11 / 12` and `CSI ? 996 n` queries.
+  TerminalColorScheme get colorScheme => _colorScheme;
+
+  /// Updates the terminal's reported colors and dark/light appearance.
+  ///
+  /// When DEC Mode 2031 ([colorSchemeUpdatesMode]) is enabled and
+  /// [TerminalColorScheme.isDark] changes, immediately emits
+  /// `CSI ? 997 ; 1 n` (dark) or `CSI ? 997 ; 2 n` (light) via [onOutput].
+  void updateColorScheme(TerminalColorScheme scheme) {
+    if (_colorScheme == scheme) return;
+    final wasDark = _colorScheme.isDark;
+    _colorScheme = scheme;
+    if (_colorSchemeUpdatesMode && wasDark != scheme.isDark) {
+      onOutput?.call(_emitter.colorSchemeReport(isDark: scheme.isDark));
+    }
+  }
 
   /// Current active buffer of the terminal. This is initially [mainBuffer] and
   /// can be switched back and forth from [altBuffer] to [mainBuffer] when
@@ -641,6 +668,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _reportFocusMode = false;
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
+    _colorSchemeUpdatesMode = false;
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _tabStops.reset();
@@ -668,6 +696,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _reportFocusMode = false;
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
+    _colorSchemeUpdatesMode = false;
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _mainBuffer.softReset();
@@ -762,6 +791,77 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     onOutput?.call(
       _emitter.extendedCursorPosition(_reportedCursorX, _reportedCursorY),
     );
+  }
+
+  @override
+  void sendColorScheme() {
+    onOutput?.call(_emitter.colorSchemeReport(isDark: _colorScheme.isDark));
+  }
+
+  @override
+  void requestMode(int mode, {required bool isPrivate}) {
+    final status = isPrivate
+        ? _decModeStatus(mode)
+        : _ansiModeStatus(mode);
+    onOutput?.call(_emitter.modeReport(mode, status, isPrivate: isPrivate));
+  }
+
+  int _ansiModeStatus(int mode) {
+    switch (mode) {
+      case 4:
+        return _insertMode ? 1 : 2;
+      case 20:
+        return _lineFeedMode ? 1 : 2;
+      default:
+        return 0;
+    }
+  }
+
+  int _decModeStatus(int mode) {
+    switch (mode) {
+      case 1:
+        return _cursorKeysMode ? 1 : 2;
+      case 2:
+        return _ansiMode ? 1 : 2;
+      case 5:
+        return _reverseDisplayMode ? 1 : 2;
+      case 6:
+        return _originMode ? 1 : 2;
+      case 7:
+        return _autoWrapMode ? 1 : 2;
+      case 12:
+        return _cursorBlinkMode ? 1 : 2;
+      case 25:
+        return _cursorVisibleMode ? 1 : 2;
+      case 47:
+      case 1047:
+      case 1049:
+        return isUsingAltBuffer ? 1 : 2;
+      case 66:
+        return _appKeypadMode ? 1 : 2;
+      case 1000:
+        return _mouseMode == MouseMode.upDownScroll ? 1 : 2;
+      case 1002:
+        return _mouseMode == MouseMode.upDownScrollDrag ? 1 : 2;
+      case 1003:
+        return _mouseMode == MouseMode.upDownScrollMove ? 1 : 2;
+      case 1004:
+        return _reportFocusMode ? 1 : 2;
+      case 1005:
+        return _mouseReportMode == MouseReportMode.utf ? 1 : 2;
+      case 1006:
+        return _mouseReportMode == MouseReportMode.sgr ? 1 : 2;
+      case 1007:
+        return _altBufferMouseScrollMode ? 1 : 2;
+      case 1015:
+        return _mouseReportMode == MouseReportMode.urxvt ? 1 : 2;
+      case 2004:
+        return _bracketedPasteMode ? 1 : 2;
+      case 2031:
+        return _colorSchemeUpdatesMode ? 1 : 2;
+      default:
+        return 0;
+    }
   }
 
   int get _reportedCursorX => min(_buffer.cursorX, viewWidth - 1);
@@ -1006,6 +1106,11 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   }
 
   @override
+  void setColorSchemeUpdatesMode(bool enabled) {
+    _colorSchemeUpdatesMode = enabled;
+  }
+
+  @override
   void setUnknownDecMode(int mode, bool enabled) {
     // no-op
   }
@@ -1173,6 +1278,29 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   void queryProgramStatus() {
     if (onStatus == null) return;
     onOutput?.call(ProgramStatusReport.queryReply);
+  }
+
+  @override
+  void queryDynamicColor(int code, OscTerminator terminator) {
+    final rgb = switch (code) {
+      10 => _colorScheme.foreground,
+      11 => _colorScheme.background,
+      12 => _colorScheme.cursor,
+      _ => null,
+    };
+    if (rgb == null) return;
+    onOutput?.call(
+      _emitter.dynamicColorReport(code, rgb, terminator: terminator),
+    );
+  }
+
+  @override
+  void queryPaletteColor(int index, OscTerminator terminator) {
+    final rgb = _colorScheme.paletteColor(index);
+    if (rgb == null) return;
+    onOutput?.call(
+      _emitter.paletteColorReport(index, rgb, terminator: terminator),
+    );
   }
 
   @override
