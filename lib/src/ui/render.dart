@@ -692,7 +692,9 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   double get _maxScrollExtent {
-    return max(_terminalHeight - _viewportHeight, 0.0);
+    final scrollBackExtent =
+        max(0, _terminal.buffer.scrollBack) * _painter.cellSize.height;
+    return max(_terminalHeight - _viewportHeight, scrollBackExtent);
   }
 
   /// Where a view following the output sits: at the bottom, or, while a
@@ -713,8 +715,10 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     final rows = _viewportHeight ~/ cell;
     if (rows <= 0 || rows >= _terminal.viewHeight) return bottom;
     final screenTop = _terminal.buffer.screenTopAfterShrink(rows);
-    // As the resized screen will sit: its last row at the bottom of the view.
-    final offset = (screenTop + rows) * cell - _viewportHeight;
+    // As the resized screen will sit: its first row at the top of the view,
+    // leaving any sub-line remainder at the bottom rather than exposing a
+    // slice of scrollback above row 0.
+    final offset = screenTop * cell;
     return offset.clamp(0.0, bottom);
   }
 
