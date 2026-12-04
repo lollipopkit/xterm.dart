@@ -654,6 +654,68 @@ void main() {
         expect(states, ['  ']);
       });
     });
+
+    group('color scheme sync', () {
+      const lightTheme = TerminalTheme(
+        cursor: Color(0xFFAEAFAD),
+        selectionCursor: Color(0xFF8B2252),
+        selection: Color(0xFFAEAFAD),
+        foreground: Color(0xFF000000),
+        background: Color(0xFFFFF8F8),
+        black: Color(0xFF1A1A1A),
+        red: Color(0xFFB42318),
+        green: Color(0xFF1A7F37),
+        yellow: Color(0xFF8A6D00),
+        blue: Color(0xFF1E40AF),
+        magenta: Color(0xFFA21CAF),
+        cyan: Color(0xFF0E7490),
+        white: Color(0xFF4B5563),
+        brightBlack: Color(0xFF4B4B4B),
+        brightRed: Color(0xFF9B1C1C),
+        brightGreen: Color(0xFF166534),
+        brightYellow: Color(0xFF7A5C00),
+        brightBlue: Color(0xFF1E3A8A),
+        brightMagenta: Color(0xFF9D174D),
+        brightCyan: Color(0xFF155E75),
+        brightWhite: Color(0xFF334155),
+        searchHitBackground: Color(0xFFFFFF2B),
+        searchHitBackgroundCurrent: Color(0xFF31FF26),
+        searchHitForeground: Color(0xFF000000),
+      );
+
+      testWidgets('syncs theme colors and emits Mode 2031 on theme change', (
+        tester,
+      ) async {
+        final output = <String>[];
+        final terminal = Terminal(onOutput: output.add);
+        final theme = ValueNotifier<TerminalTheme>(lightTheme);
+        addTearDown(theme.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<TerminalTheme>(
+                valueListenable: theme,
+                builder: (_, current, _) =>
+                    TerminalView(terminal, theme: current),
+              ),
+            ),
+          ),
+        );
+
+        terminal.write('\x1b]11;?\x1b\\\x1b[?996n\x1b[?2031h');
+        expect(output, ['\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\', '\x1b[?997;2n']);
+
+        theme.value = TerminalThemes.defaultTheme;
+        await tester.pump();
+
+        expect(output, [
+          '\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\',
+          '\x1b[?997;2n',
+          '\x1b[?997;1n',
+        ]);
+      });
+    });
   });
 }
 

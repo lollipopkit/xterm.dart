@@ -4,6 +4,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:mockito/mockito.dart' as _i1;
+import 'package:xterm/src/core/color_scheme.dart' as _i5;
 import 'package:xterm/src/core/escape/handler.dart' as _i2;
 import 'package:xterm/src/core/mouse/mode.dart' as _i3;
 import 'package:xterm/src/core/program_status.dart' as _i4;
@@ -257,6 +258,18 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   );
 
   @override
+  void sendColorScheme() => super.noSuchMethod(
+    Invocation.method(#sendColorScheme, []),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void requestMode(int? mode, {required bool? isPrivate}) => super.noSuchMethod(
+    Invocation.method(#requestMode, [mode], {#isPrivate: isPrivate}),
+    returnValueForMissingStub: null,
+  );
+
+  @override
   void setMargins(int? i, [int? bottom]) => super.noSuchMethod(
     Invocation.method(#setMargins, [i, bottom]),
     returnValueForMissingStub: null,
@@ -491,6 +504,12 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   );
 
   @override
+  void setColorSchemeUpdatesMode(bool? enabled) => super.noSuchMethod(
+    Invocation.method(#setColorSchemeUpdatesMode, [enabled]),
+    returnValueForMissingStub: null,
+  );
+
+  @override
   void setUnknownDecMode(int? mode, bool? enabled) => super.noSuchMethod(
     Invocation.method(#setUnknownDecMode, [mode, enabled]),
     returnValueForMissingStub: null,
@@ -699,6 +718,20 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
     Invocation.method(#queryProgramStatus, []),
     returnValueForMissingStub: null,
   );
+
+  @override
+  void queryDynamicColor(int? code, _i5.OscTerminator? terminator) =>
+      super.noSuchMethod(
+        Invocation.method(#queryDynamicColor, [code, terminator]),
+        returnValueForMissingStub: null,
+      );
+
+  @override
+  void queryPaletteColor(int? index, _i5.OscTerminator? terminator) =>
+      super.noSuchMethod(
+        Invocation.method(#queryPaletteColor, [index, terminator]),
+        returnValueForMissingStub: null,
+      );
 
   @override
   void unknownOSC(String? code, List<String>? args) => super.noSuchMethod(
