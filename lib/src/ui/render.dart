@@ -688,37 +688,46 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   double get _viewportHeight {
-    return size.height - _padding.vertical;
+    return max(0.0, size.height - _padding.vertical);
   }
 
+  /// The index in the buffer's lines of the screen's first row, as a pending
+  /// auto-resize places it. `null` when no resize is coming (fixed size or too
+  /// short for a single row).
+  int? get _predictedScreenTop {
+    final cell = _painter.cellSize.height;
+    if (!_autoResize || cell <= 0) return null;
+    final rows = _viewportHeight ~/ cell;
+    if (rows <= 0) return null;
+    final buffer = _terminal.buffer;
+    if (rows == _terminal.viewHeight) return buffer.scrollBack;
+    return buffer.screenTopAfterResize(rows);
+  }
+
+  /// At least down to the screen's first row at the top of the view: a height
+  /// that is not a whole number of rows leaves the rest below the screen, not
+  /// a slice of scrollback above it.
   double get _maxScrollExtent {
-    final scrollBackExtent =
-        max(0, _terminal.buffer.scrollBack) * _painter.cellSize.height;
-    return max(_terminalHeight - _viewportHeight, scrollBackExtent);
+    final top = max(0, _predictedScreenTop ?? _terminal.buffer.scrollBack);
+    return max(_terminalHeight - _viewportHeight, top * _painter.cellSize.height);
   }
 
-  /// Where a view following the output sits: at the bottom, or, while a
-  /// shorter height waits to reach the terminal (a keyboard sliding up),
-  /// where the resize will leave it.
+  /// Where a view following the output sits: the screen's first row at the
+  /// top of the view, the screen as [_predictedScreenTop] places it.
   ///
-  /// A screen made shorter gives up the rows below the cursor first and the
-  /// ones above it only when the cursor would not fit: a prompt at the top of
-  /// a screen stays at the top. Following the bottom meanwhile pushed it out of
-  /// sight for the length of the animation, and the resize brought it back.
+  /// During a resize the view follows the screen it is turning into, from one
+  /// frame of the animation to the next, rather than the screen it was until
+  /// the resize lands: a shorter screen gives up the rows below the cursor
+  /// first, so a prompt at the top stays at the top; a taller one takes back
+  /// scrollback above it, so the prompt moves down with the height.
   ///
-  /// Only where a resize is coming: without [autoResize] the height never
-  /// reaches the terminal, and the bottom is where its last rows are.
+  /// Without [autoResize], or while the view is shorter than one row, the
+  /// screen does not resize: follow the bottom, where its last rows are.
   double get followOffset {
     final bottom = _maxScrollExtent;
-    final cell = _painter.cellSize.height;
-    if (!_autoResize || cell <= 0) return bottom;
-    final rows = _viewportHeight ~/ cell;
-    if (rows <= 0 || rows >= _terminal.viewHeight) return bottom;
-    final screenTop = _terminal.buffer.screenTopAfterShrink(rows);
-    // As the resized screen will sit: its first row at the top of the view,
-    // leaving any sub-line remainder at the bottom rather than exposing a
-    // slice of scrollback above row 0.
-    final offset = screenTop * cell;
+    final top = _predictedScreenTop;
+    if (top == null) return bottom;
+    final offset = max(0, top) * _painter.cellSize.height;
     return offset.clamp(0.0, bottom);
   }
 
@@ -774,106 +783,121 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     final lines = _terminal.buffer.lines;
     final charHeight = _painter.cellSize.height;
+    if (lines.length == 0 || charHeight <= 0 || _viewportHeight <= 0) return;
 
-    final firstLineOffset = _scrollOffset - _padding.top;
-    final lastLineOffset = _scrollOffset + size.height + _padding.bottom;
+    // What the viewport shows: a line wholly in the padding is not drawn, and
+    // a partially scrolled line is clipped to the padded viewport bounds.
+    const epsilon = 1e-9;
+    final firstLineOffset = _scrollOffset;
+    final lastLineOffset = _scrollOffset + _viewportHeight;
 
-    final firstLine = firstLineOffset ~/ charHeight;
-    final lastLine = lastLineOffset ~/ charHeight;
+    final firstLine = (firstLineOffset / charHeight + epsilon).floor();
+    final lastLine = (lastLineOffset / charHeight - epsilon).ceil() - 1;
+    if (lastLine < 0 || firstLine >= lines.length || lastLine < firstLine) {
+      return;
+    }
 
     final effectFirstLine = firstLine.clamp(0, lines.length - 1);
     final effectLastLine = lastLine.clamp(0, lines.length - 1);
 
-    final overlay = _activePredictionOverlay;
-    Map<int, Set<int>>? maskedByLine;
-    if (overlay != null && overlay.cells.isNotEmpty) {
-      final scrollBack = _terminal.buffer.scrollBack;
-      final viewWidth = _terminal.viewWidth;
-      final viewHeight = _terminal.viewHeight;
-      for (final cell in overlay.cells) {
-        if (cell.row < 0 ||
-            cell.row >= viewHeight ||
-            cell.col < 0 ||
-            cell.col >= viewWidth) {
-          continue;
-        }
-        final absLine = scrollBack + cell.row;
-        if (absLine < effectFirstLine || absLine > effectLastLine) continue;
-        final cols = (maskedByLine ??= <int, Set<int>>{}).putIfAbsent(
-          absLine,
-          () => <int>{},
-        );
-        cols.add(cell.col);
-        final span = cell.char.isEmpty
-            ? 1
-            : max(1, unicodeWidth.wcwidth(cell.char.runes.first));
-        if (span > 1 && cell.col + 1 < viewWidth) {
-          cols.add(cell.col + 1);
-        }
-      }
-    }
-
-    for (var i = effectFirstLine; i <= effectLastLine; i++) {
-      _painter.paintLine(
-        canvas,
-        offset.translate(
-          _padding.left,
-          (i * charHeight + _lineOffset).truncateToDouble(),
-        ),
-        lines[i],
-        reverseDisplay: _terminal.reverseDisplayMode,
-        maskedColumns: maskedByLine?[i],
-      );
-    }
-
-    if (overlay != null && overlay.cells.isNotEmpty) {
-      _paintPredictionOverlay(
-        canvas,
-        offset,
-        overlay,
-        effectFirstLine,
-        effectLastLine,
-      );
-    }
-
-    final (_, paintCursorAbsY) = _effectiveCursorCell;
-    if (paintCursorAbsY >= effectFirstLine &&
-        paintCursorAbsY <= effectLastLine) {
-      if (_isComposingText) {
-        _paintComposingText(canvas, offset + cursorOffset);
-      }
-
-      final shouldPaintCursor =
-          _shouldShowCursor &&
-          (!_cursorBlinkEnabled ||
-              !_focusNode.hasFocus ||
-              _cursorBlinkVisible ||
-              _isComposingText);
-
-      if (shouldPaintCursor) {
-        _painter.paintCursor(
-          canvas,
-          offset + cursorOffset,
-          cursorType: _effectiveCursorType,
-          hasFocus: _focusNode.hasFocus,
-        );
-      }
-    }
-
-    _paintHighlights(
-      canvas,
-      _controller.highlights,
-      effectFirstLine,
-      effectLastLine,
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(offset.dx, offset.dy + _padding.top, size.width, _viewportHeight),
     );
+    try {
+      final overlay = _activePredictionOverlay;
+      Map<int, Set<int>>? maskedByLine;
+      if (overlay != null && overlay.cells.isNotEmpty) {
+        final scrollBack = _terminal.buffer.scrollBack;
+        final viewWidth = _terminal.viewWidth;
+        final viewHeight = _terminal.viewHeight;
+        for (final cell in overlay.cells) {
+          if (cell.row < 0 ||
+              cell.row >= viewHeight ||
+              cell.col < 0 ||
+              cell.col >= viewWidth) {
+            continue;
+          }
+          final absLine = scrollBack + cell.row;
+          if (absLine < effectFirstLine || absLine > effectLastLine) continue;
+          final cols = (maskedByLine ??= <int, Set<int>>{}).putIfAbsent(
+            absLine,
+            () => <int>{},
+          );
+          cols.add(cell.col);
+          final span = cell.char.isEmpty
+              ? 1
+              : max(1, unicodeWidth.wcwidth(cell.char.runes.first));
+          if (span > 1 && cell.col + 1 < viewWidth) {
+            cols.add(cell.col + 1);
+          }
+        }
+      }
 
-    if (_controller.selection != null) {
-      _paintSelection(
+      for (var i = effectFirstLine; i <= effectLastLine; i++) {
+        _painter.paintLine(
+          canvas,
+          offset.translate(
+            _padding.left,
+            (i * charHeight + _lineOffset).truncateToDouble(),
+          ),
+          lines[i],
+          reverseDisplay: _terminal.reverseDisplayMode,
+          maskedColumns: maskedByLine?[i],
+        );
+      }
+
+      if (overlay != null && overlay.cells.isNotEmpty) {
+        _paintPredictionOverlay(
+          canvas,
+          offset,
+          overlay,
+          effectFirstLine,
+          effectLastLine,
+        );
+      }
+
+      final (_, paintCursorAbsY) = _effectiveCursorCell;
+      if (paintCursorAbsY >= effectFirstLine &&
+          paintCursorAbsY <= effectLastLine) {
+        if (_isComposingText) {
+          _paintComposingText(canvas, offset + cursorOffset);
+        }
+
+        final shouldPaintCursor =
+            _shouldShowCursor &&
+            (!_cursorBlinkEnabled ||
+                !_focusNode.hasFocus ||
+                _cursorBlinkVisible ||
+                _isComposingText);
+
+        if (shouldPaintCursor) {
+          _painter.paintCursor(
+            canvas,
+            offset + cursorOffset,
+            cursorType: _effectiveCursorType,
+            hasFocus: _focusNode.hasFocus,
+          );
+        }
+      }
+
+      _paintHighlights(
         canvas,
-        _controller.selection!,
+        _controller.highlights,
         effectFirstLine,
         effectLastLine,
       );
+
+      if (_controller.selection != null) {
+        _paintSelection(
+          canvas,
+          _controller.selection!,
+          effectFirstLine,
+          effectLastLine,
+        );
+      }
+    } finally {
+      canvas.restore();
     }
   }
 
