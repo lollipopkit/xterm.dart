@@ -779,6 +779,38 @@ void main() {
       ]);
     });
 
+    test('forwards a set past color 12 alongside the query', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]12;?;rgb:00/00/00\x07');
+
+      verifyInOrder([
+        handler.queryDynamicColor(12, OscTerminator.bel),
+        handler.unknownOSC('12', ['?', 'rgb:00/00/00']),
+      ]);
+    });
+
+    test('keeps its own OSC through a reply that writes another', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+      var nested = false;
+      when(handler.queryDynamicColor(any, any)).thenAnswer((_) {
+        if (nested) return;
+        nested = true;
+        parser.write('\x1b]5;x\x07');
+      });
+
+      parser.write('\x1b]10;?;?;rgb:00/00/00\x1b\\');
+
+      verifyInOrder([
+        handler.queryDynamicColor(10, OscTerminator.st),
+        handler.unknownOSC('5', ['x']),
+        handler.queryDynamicColor(11, OscTerminator.st),
+        handler.unknownOSC('10', ['?', '?', 'rgb:00/00/00']),
+      ]);
+    });
+
     test('takes an empty OSC 4 or OSC 10 item for no set', () {
       final handler = MockEscapeHandler();
       final parser = EscapeParser(handler);

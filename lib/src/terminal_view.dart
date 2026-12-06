@@ -75,6 +75,10 @@ class TerminalView extends StatefulWidget {
   final TerminalController? controller;
 
   /// The theme to use for this terminal.
+  ///
+  /// Its background is also what the terminal reports (OSC 11, light or dark)
+  /// whatever [backgroundOpacity] is: with a transparent terminal, give it the
+  /// color shown behind.
   final TerminalTheme theme;
 
   /// The style to use for painting characters.

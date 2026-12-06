@@ -1486,15 +1486,19 @@ class EscapeParser {
     if (!consumed) {
       return false;
     }
+    // Read before any handler runs: a reply can write to the terminal
+    // synchronously and parse a sequence of its own into this state.
+    final osc = List<String>.of(_osc);
+    final terminator = _oscTerminator;
 
-    if (_osc.isEmpty || (_osc.length == 1 && _osc[0].isEmpty)) {
+    if (osc.isEmpty || (osc.length == 1 && osc[0].isEmpty)) {
       return true;
     }
 
     // Common OSCs
-    if (_osc.length >= 2) {
-      final ps = _osc[0];
-      final pt = _osc.sublist(1).join(';');
+    if (osc.length >= 2) {
+      final ps = osc[0];
+      final pt = osc.sublist(1).join(';');
 
       switch (ps) {
         case '0':
@@ -1509,7 +1513,7 @@ class EscapeParser {
           return true;
       }
 
-      final args = _osc.sublist(1);
+      final args = osc.sublist(1);
       if (ps == ProgramStatusReport.oscCode) {
         if (ProgramStatusReport.isQuery(args)) {
           handler.queryProgramStatus();
@@ -1532,11 +1536,12 @@ class EscapeParser {
         var queried = false;
         var sets = false;
         for (var i = 0; i < args.length; i++) {
-          final code = baseCode + i;
-          if (code > 12) break;
           if (args[i] == '?') {
+            // Past 12 are colors this terminal does not have.
+            final code = baseCode + i;
+            if (code > 12) continue;
             queried = true;
-            handler.queryDynamicColor(code, _oscTerminator);
+            handler.queryDynamicColor(code, terminator);
           } else if (args[i].isNotEmpty) {
             sets = true;
           }
@@ -1557,7 +1562,7 @@ class EscapeParser {
           queried = true;
           if (count < _maxOsc4QueriesPerSequence) {
             count++;
-            handler.queryPaletteColor(index, _oscTerminator);
+            handler.queryPaletteColor(index, terminator);
           }
         }
         if (queried && !sets) return true;
@@ -1565,7 +1570,7 @@ class EscapeParser {
     }
 
     // Private extensions
-    handler.unknownOSC(_osc[0], _osc.sublist(1));
+    handler.unknownOSC(osc[0], osc.sublist(1));
 
     return true;
   }
