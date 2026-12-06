@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // A cluster lives beside the line's Uint32List, keyed by column, so every
 // mutation that moves cells as raw words has to move it too. A missed one does

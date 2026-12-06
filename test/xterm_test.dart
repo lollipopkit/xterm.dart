@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 void main() {
   test('Can instantiate Terminal', () {

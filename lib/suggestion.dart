@@ -109,7 +109,7 @@ class RenderCompletionLayout extends RenderShiftedBox {
     required this._cursorRect,
     required this._padding,
     required EdgeInsets cursorMargin,
-  })  : _cursorPadding = cursorMargin;
+  }) : _cursorPadding = cursorMargin;
 
   ValueListenable<Rect> _cursorRect;
   ValueListenable<Rect> get cursorRect => _cursorRect;
@@ -164,7 +164,8 @@ class RenderCompletionLayout extends RenderShiftedBox {
     final spaceAbove = cursorRect.value.top - padding.top - cursorMargin.top;
 
     // space available for the completion overlay below the cursor
-    final spaceBelow = size.height -
+    final spaceBelow =
+        size.height -
         cursorRect.value.bottom -
         padding.bottom -
         cursorMargin.bottom;
@@ -183,10 +184,7 @@ class RenderCompletionLayout extends RenderShiftedBox {
 
     final childParentData = child.parentData as BoxParentData;
     childParentData.offset = Offset(
-      min(
-        size.width - padding.right - child.size.width,
-        cursorRect.value.left,
-      ),
+      min(size.width - padding.right - child.size.width, cursorRect.value.left),
       // Showing the completion overlay below the cursor is preferred, unless
       // there's insufficient space for it.
       fitsBelow

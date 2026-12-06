@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 class _View {
   _View(this.tester, this.terminal, this.controller, this.output);
@@ -420,66 +420,68 @@ void main() {
       expect(topLine(), before);
     });
 
-    testWidgets('a view scrolled up stays on its text through a reset and replay', (
-      tester,
-    ) async {
-      final terminal = Terminal(maxLines: 1000);
-      final scroll = ScrollController();
-      await tester.pumpWidget(
-        MaterialApp(home: TerminalView(terminal, scrollController: scroll)),
-      );
-      // Output kept more lines than the replay brings back.
-      terminal.write([for (var i = 0; i < 300; i++) 'line$i'].join('\r\n'));
-      await tester.pump();
-      final replay = [for (var i = 150; i < 300; i++) 'line$i'].join('\r\n');
+    testWidgets(
+      'a view scrolled up stays on its text through a reset and replay',
+      (tester) async {
+        final terminal = Terminal(maxLines: 1000);
+        final scroll = ScrollController();
+        await tester.pumpWidget(
+          MaterialApp(home: TerminalView(terminal, scrollController: scroll)),
+        );
+        // Output kept more lines than the replay brings back.
+        terminal.write([for (var i = 0; i < 300; i++) 'line$i'].join('\r\n'));
+        await tester.pump();
+        final replay = [for (var i = 150; i < 300; i++) 'line$i'].join('\r\n');
 
-      final render = _render(tester);
-      final lineHeight = render.lineHeight;
-      scroll.jumpTo(scroll.position.maxScrollExtent - lineHeight * 40);
-      await tester.pump();
-      String topLine() => terminal
-          .buffer
-          .lines[render.getCellOffset(Offset(1, lineHeight / 2)).y]
-          .getText()
-          .trim();
-      final before = topLine();
+        final render = _render(tester);
+        final lineHeight = render.lineHeight;
+        scroll.jumpTo(scroll.position.maxScrollExtent - lineHeight * 40);
+        await tester.pump();
+        String topLine() => terminal
+            .buffer
+            .lines[render.getCellOffset(Offset(1, lineHeight / 2)).y]
+            .getText()
+            .trim();
+        final before = topLine();
 
-      terminal.write('\x1bc$replay');
-      await tester.pump();
+        terminal.write('\x1bc$replay');
+        await tester.pump();
 
-      expect(topLine(), before);
-    });
+        expect(topLine(), before);
+      },
+    );
 
-    testWidgets('a view scrolled up keeps its place when the replay comes after a layout', (
-      tester,
-    ) async {
-      final terminal = Terminal(maxLines: 1000);
-      final scroll = ScrollController();
-      await tester.pumpWidget(
-        MaterialApp(home: TerminalView(terminal, scrollController: scroll)),
-      );
-      terminal.write([for (var i = 0; i < 300; i++) 'line$i'].join('\r\n'));
-      await tester.pump();
+    testWidgets(
+      'a view scrolled up keeps its place when the replay comes after a layout',
+      (tester) async {
+        final terminal = Terminal(maxLines: 1000);
+        final scroll = ScrollController();
+        await tester.pumpWidget(
+          MaterialApp(home: TerminalView(terminal, scrollController: scroll)),
+        );
+        terminal.write([for (var i = 0; i < 300; i++) 'line$i'].join('\r\n'));
+        await tester.pump();
 
-      final render = _render(tester);
-      final lineHeight = render.lineHeight;
-      scroll.jumpTo(scroll.position.maxScrollExtent - lineHeight * 40);
-      await tester.pump();
-      String topLine() => terminal
-          .buffer
-          .lines[render.getCellOffset(Offset(1, lineHeight / 2)).y]
-          .getText()
-          .trim();
-      final before = topLine();
+        final render = _render(tester);
+        final lineHeight = render.lineHeight;
+        scroll.jumpTo(scroll.position.maxScrollExtent - lineHeight * 40);
+        await tester.pump();
+        String topLine() => terminal
+            .buffer
+            .lines[render.getCellOffset(Offset(1, lineHeight / 2)).y]
+            .getText()
+            .trim();
+        final before = topLine();
 
-      // The reset is laid out before the replay arrives.
-      terminal.write('\x1bc');
-      await tester.pump();
-      terminal.write([for (var i = 150; i < 300; i++) 'line$i'].join('\r\n'));
-      await tester.pump();
+        // The reset is laid out before the replay arrives.
+        terminal.write('\x1bc');
+        await tester.pump();
+        terminal.write([for (var i = 150; i < 300; i++) 'line$i'].join('\r\n'));
+        await tester.pump();
 
-      expect(topLine(), before);
-    });
+        expect(topLine(), before);
+      },
+    );
 
     testWidgets('a new terminal does not keep the old one\'s selection', (
       tester,

@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// A terminal with scrollback whose program reports the wheel on the main
 /// screen, as a TUI attached through tmux does: one finger is the program's.

@@ -1,16 +1,16 @@
 import 'dart:math' show max, min;
 
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/buffer/line.dart';
-import 'package:xterm/src/core/buffer/range_line.dart';
-import 'package:xterm/src/core/buffer/range.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/core/charset.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/core/reflow.dart';
-import 'package:xterm/src/core/state.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/buffer/line.dart';
+import 'package:xterm_plus/src/core/buffer/range_line.dart';
+import 'package:xterm_plus/src/core/buffer/range.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/core/charset.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/core/reflow.dart';
+import 'package:xterm_plus/src/core/state.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 class Buffer {
   final TerminalState terminal;
@@ -381,7 +381,7 @@ class Buffer {
   // slot's line to another: that leaves the line in both until the first slot
   // is overwritten, which detaches it from the second as well, and a detached
   // line in the buffer breaks the next insert or remove that moves it
-  // (SERVERBOX-28). The empty line swapped in is the one the slot ends with,
+  // The empty line swapped in is the one the slot ends with,
   // so only a slot nothing was moved out of needs a new one.
 
   void scrollDown(int lines) {
@@ -775,7 +775,7 @@ class Buffer {
   /// Clamped to the nearest cell that exists. A selection holds offsets across
   /// frames, and the buffer can lose rows under it — a clear, a switch to the
   /// alternate screen, a reflow — so an offset taken a moment ago may point
-  /// past the end by the time it is anchored (SERVERBOX-20P, SERVERBOX-R).
+  /// past the end by the time it is anchored.
   CellAnchor createAnchorFromOffset(CellOffset offset) {
     final line = lines[offset.y.clamp(0, lines.length - 1)];
     return line.createAnchor(offset.x.clamp(0, line.length));
@@ -899,7 +899,8 @@ class Buffer {
       started = true;
 
       final next = i + 1 < segments.length ? segments[i + 1] : null;
-      final continues = next != null &&
+      final continues =
+          next != null &&
           next.line >= 0 &&
           next.line < height &&
           lines[next.line].isWrapped;

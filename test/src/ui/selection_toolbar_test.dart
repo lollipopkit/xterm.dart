@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // The selection toolbar: what it is built out of, and when it appears.
 //
@@ -24,14 +24,14 @@ void main() {
     _clipboardDelay = Duration.zero;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.hasStrings') {
-        if (_clipboardDelay > Duration.zero) {
-          await Future<void>.delayed(_clipboardDelay);
-        }
-        return <String, bool>{'value': true};
-      }
-      return null;
-    });
+          if (call.method == 'Clipboard.hasStrings') {
+            if (_clipboardDelay > Duration.zero) {
+              await Future<void>.delayed(_clipboardDelay);
+            }
+            return <String, bool>{'value': true};
+          }
+          return null;
+        });
   });
 
   tearDown(() {

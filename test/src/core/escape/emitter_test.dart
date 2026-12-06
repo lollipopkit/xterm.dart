@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/escape/emitter.dart';
+import 'package:xterm_plus/src/core/escape/emitter.dart';
 
 void main() {
   group('EscapeEmitter', () {

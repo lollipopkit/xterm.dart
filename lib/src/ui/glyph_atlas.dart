@@ -2,8 +2,8 @@ import 'dart:math' show max;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart';
-import 'package:xterm/src/ui/paragraph_cache.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/ui/paragraph_cache.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 /// Identifies one rasterised glyph.
 ///
@@ -124,8 +124,8 @@ class GlyphAtlas {
   var _penY = 0.0;
 
   /// The margin around a glyph, in whole device pixels.
-  late final double _margin =
-      (padding * _cellSize.width * _devicePixelRatio).roundToDouble();
+  late final double _margin = (padding * _cellSize.width * _devicePixelRatio)
+      .roundToDouble();
 
   late final double _slotHeight =
       (_cellSize.height * _devicePixelRatio).ceilToDouble() + 2 * _margin;

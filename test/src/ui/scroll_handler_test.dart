@@ -1,8 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/core.dart';
-import 'package:xterm/src/ui/scroll_handler.dart';
+import 'package:xterm_plus/core.dart';
+import 'package:xterm_plus/src/ui/scroll_handler.dart';
 
 void main() {
   group('Scroll forwarding conditions', () {
@@ -25,122 +25,107 @@ void main() {
       expect(outputs.first, contains('\x1b['));
     });
 
-    test(
-      'mouseInput generates no output when not in alt buffer and mouseMode is none',
-      () {
-        final outputs = <String>[];
-        final terminal = Terminal(onOutput: outputs.add);
+    test('mouseInput generates no output when not in alt buffer and mouseMode is none', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
 
-        // Main buffer, no mouse mode
-        terminal.mouseInput(
-          TerminalMouseButton.wheelUp,
-          TerminalMouseButtonState.down,
-          const CellOffset(10, 5),
-        );
+      // Main buffer, no mouse mode
+      terminal.mouseInput(
+        TerminalMouseButton.wheelUp,
+        TerminalMouseButtonState.down,
+        const CellOffset(10, 5),
+      );
 
-        expect(outputs, isEmpty);
-      },
-    );
+      expect(outputs, isEmpty);
+    });
 
-    test(
-      'mouseInput generates output when mouseMode has reportScroll even in main buffer',
-      () {
-        final outputs = <String>[];
-        final terminal = Terminal(onOutput: outputs.add);
+    test('mouseInput generates output when mouseMode has reportScroll even in main buffer', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
 
-        // Enable mouse mode with scroll reporting in main buffer
-        terminal.write('\x1b[?1002h'); // upDownScrollDrag
+      // Enable mouse mode with scroll reporting in main buffer
+      terminal.write('\x1b[?1002h'); // upDownScrollDrag
 
-        terminal.mouseInput(
-          TerminalMouseButton.wheelDown,
-          TerminalMouseButtonState.down,
-          const CellOffset(5, 3),
-        );
+      terminal.mouseInput(
+        TerminalMouseButton.wheelDown,
+        TerminalMouseButtonState.down,
+        const CellOffset(5, 3),
+      );
 
-        expect(outputs, isNotEmpty);
-      },
-    );
+      expect(outputs, isNotEmpty);
+    });
 
-    test(
-      'mouseInput does not generate output for wheel when mouseMode is clickOnly',
-      () {
-        final outputs = <String>[];
-        final terminal = Terminal(onOutput: outputs.add);
+    test('mouseInput does not generate output for wheel when mouseMode is clickOnly', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
 
-        // Enable click-only mouse mode (DEC 9 = X10, does not report scroll)
-        terminal.write('\x1b[?9h');
+      // Enable click-only mouse mode (DEC 9 = X10, does not report scroll)
+      terminal.write('\x1b[?9h');
 
-        // Wheel events should not be reported in clickOnly mode
-        terminal.mouseInput(
-          TerminalMouseButton.wheelUp,
-          TerminalMouseButtonState.down,
-          const CellOffset(10, 5),
-        );
+      // Wheel events should not be reported in clickOnly mode
+      terminal.mouseInput(
+        TerminalMouseButton.wheelUp,
+        TerminalMouseButtonState.down,
+        const CellOffset(10, 5),
+      );
 
-        expect(outputs, isEmpty);
+      expect(outputs, isEmpty);
 
-        // But clicks should still be reported
-        terminal.mouseInput(
-          TerminalMouseButton.left,
-          TerminalMouseButtonState.down,
-          const CellOffset(10, 5),
-        );
+      // But clicks should still be reported
+      terminal.mouseInput(
+        TerminalMouseButton.left,
+        TerminalMouseButtonState.down,
+        const CellOffset(10, 5),
+      );
 
-        expect(outputs, isNotEmpty);
-      },
-    );
+      expect(outputs, isNotEmpty);
+    });
   });
 
   group('simulateScroll fallback behavior', () {
-    test(
-      'mouseInput returns false when mouseMode is none, allowing arrow key fallback',
-      () {
-        final outputs = <String>[];
-        final terminal = Terminal(onOutput: outputs.add);
+    test('mouseInput returns false when mouseMode is none, allowing arrow key fallback', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
 
-        // In alt buffer with no mouse mode
-        terminal.write('\x1b[?1049h');
+      // In alt buffer with no mouse mode
+      terminal.write('\x1b[?1049h');
 
-        // mouseInput returns false when no mouse mode is active
-        final handled = terminal.mouseInput(
-          TerminalMouseButton.wheelUp,
-          TerminalMouseButtonState.down,
-          const CellOffset(10, 5),
-        );
+      // mouseInput returns false when no mouse mode is active
+      final handled = terminal.mouseInput(
+        TerminalMouseButton.wheelUp,
+        TerminalMouseButtonState.down,
+        const CellOffset(10, 5),
+      );
 
-        expect(handled, isFalse);
-        expect(outputs, isEmpty);
+      expect(handled, isFalse);
+      expect(outputs, isEmpty);
 
-        // The caller (TerminalScrollGestureHandler._sendScrollEvent) would
-        // then decide to fall back to arrow key via terminal.keyInput()
-        terminal.keyInput(TerminalKey.arrowUp);
-        expect(outputs, isNotEmpty);
-      },
-    );
+      // The caller (TerminalScrollGestureHandler._sendScrollEvent) would
+      // then decide to fall back to arrow key via terminal.keyInput()
+      terminal.keyInput(TerminalKey.arrowUp);
+      expect(outputs, isNotEmpty);
+    });
 
-    test(
-      'mouseInput returns true when mouseMode is active, no arrow key fallback needed',
-      () {
-        final outputs = <String>[];
-        final terminal = Terminal(onOutput: outputs.add);
+    test('mouseInput returns true when mouseMode is active, no arrow key fallback needed', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
 
-        // Enable mouse mode with scroll reporting
-        terminal.write('\x1b[?1002h');
+      // Enable mouse mode with scroll reporting
+      terminal.write('\x1b[?1002h');
 
-        // mouseInput handles wheel events when mouse mode is active
-        final handled = terminal.mouseInput(
-          TerminalMouseButton.wheelUp,
-          TerminalMouseButtonState.down,
-          const CellOffset(10, 5),
-        );
+      // mouseInput handles wheel events when mouse mode is active
+      final handled = terminal.mouseInput(
+        TerminalMouseButton.wheelUp,
+        TerminalMouseButtonState.down,
+        const CellOffset(10, 5),
+      );
 
-        expect(handled, isTrue);
-        expect(outputs, isNotEmpty);
+      expect(handled, isTrue);
+      expect(outputs, isNotEmpty);
 
-        // Verify output is a mouse escape sequence (not an arrow key)
-        expect(outputs.first, contains('\x1b['));
-      },
-    );
+      // Verify output is a mouse escape sequence (not an arrow key)
+      expect(outputs.first, contains('\x1b['));
+    });
   });
 
   group('MouseMode transitions', () {

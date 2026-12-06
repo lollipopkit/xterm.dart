@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/base/event.dart';
+import 'package:xterm_plus/src/base/event.dart';
 
 void main() {
   group('EventEmitter', () {

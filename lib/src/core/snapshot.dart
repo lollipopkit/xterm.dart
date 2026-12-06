@@ -1,4 +1,4 @@
-import 'package:xterm/src/core/buffer/buffer.dart';
+import 'package:xterm_plus/src/core/buffer/buffer.dart';
 
 /// A snapshot of a terminal's buffer state at a point in time.
 ///

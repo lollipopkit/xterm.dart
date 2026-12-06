@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 // The render object is not on the package's export surface, and should not be
 // put on it to satisfy a test.
 // ignore: implementation_imports
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // The selection highlight slides from where it was to where it is, instead of
 // stepping a whole cell at a time as a dragged selection grows.

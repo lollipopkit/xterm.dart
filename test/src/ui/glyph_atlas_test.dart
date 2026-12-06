@@ -4,11 +4,11 @@ import 'dart:ui';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/glyph_atlas.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/glyph_atlas.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 // The atlas rasterises a glyph once and tints it when it draws, where the
 // paragraph path lays the glyph out in its colour. That is not something the
@@ -42,9 +42,9 @@ const _realFont = 'CascadiaTest';
 void main() {
   setUpAll(() async {
     final bytes = File('example/fonts/CascadiaMonoPL.ttf').readAsBytesSync();
-    await (FontLoader(_realFont)
-          ..addFont(Future.value(ByteData.sublistView(bytes))))
-        .load();
+    await (FontLoader(
+      _realFont,
+    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
   });
 
   group('the atlas draws what the paragraph path drew', () {
@@ -172,14 +172,15 @@ void main() {
       // one on the row below. Measured against this font's cell of 7.6 by 16:
       // three logical pixels above and two below, where a letter with an accent
       // overflows by none at all.
-      return sameAs(
-        '\x1b[38;2;255;0;0m\u2502',
-        const [(0, '\u2502', 0xFFFF0000)],
-      );
+      return sameAs('\x1b[38;2;255;0;0m\u2502', const [
+        (0, '\u2502', 0xFFFF0000),
+      ]);
     });
 
     test('a letter with an accent, which turns out not to overflow', () async {
-      await sameAs('\x1b[38;2;255;0;0m\u00C5', const [(0, '\u00C5', 0xFFFF0000)]);
+      await sameAs('\x1b[38;2;255;0;0m\u00C5', const [
+        (0, '\u00C5', 0xFFFF0000),
+      ]);
     });
 
     test('bold, which is a different entry and a wider glyph', () async {
@@ -195,10 +196,7 @@ void main() {
     });
 
     test('a faint colour over a real antialiased edge', () async {
-      await sameAs(
-        '\x1b[2m\x1b[38;2;255;0;0mS',
-        const [(0, 'S', 0x80FF0000)],
-      );
+      await sameAs('\x1b[2m\x1b[38;2;255;0;0mS', const [(0, 'S', 0x80FF0000)]);
     });
 
     test('and a sprite one column out still does not pass', () async {
@@ -208,7 +206,11 @@ void main() {
         family: _realFont,
       );
       final shifted = await _reference(
-        const [(1, 'i', 0xFFFF0000), (2, 'W', 0xFFFF0000), (3, 'l', 0xFFFF0000)],
+        const [
+          (1, 'i', 0xFFFF0000),
+          (2, 'W', 0xFFFF0000),
+          (3, 'l', 0xFFFF0000),
+        ],
         dpr: 2,
         family: _realFont,
       );
@@ -311,7 +313,10 @@ void main() {
       for (var char = 0x41; char < 0x41 + 60; char++) {
         final sprite = atlas.sprite((char, 0), 1);
         expect(sprite, isNotNull);
-        expect(sprite!.source.right, lessThanOrEqualTo(GlyphAtlas.maxDimension));
+        expect(
+          sprite!.source.right,
+          lessThanOrEqualTo(GlyphAtlas.maxDimension),
+        );
       }
 
       expect(atlas.length, 60);
@@ -346,10 +351,7 @@ void main() {
         atOnce.sprite((char, 0), 1);
       }
 
-      expect(
-        await _bytesOf(incremental.image!),
-        await _bytesOf(atOnce.image!),
-      );
+      expect(await _bytesOf(incremental.image!), await _bytesOf(atOnce.image!));
 
       incremental.dispose();
       atOnce.dispose();
@@ -521,7 +523,8 @@ void _expectSameInk(Uint8List actual, Uint8List expected) {
       expect(
         (actual[i + channel] - expected[i + channel]).abs(),
         lessThanOrEqualTo(_contrastTolerance),
-        reason: 'pixel ${i ~/ 4} channel $channel is further out than the '
+        reason:
+            'pixel ${i ~/ 4} channel $channel is further out than the '
             'contrast adjustment accounts for',
       );
     }

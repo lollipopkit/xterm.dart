@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:example/src/virtual_keyboard.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/utils.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/utils.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 const host = 'localhost';
 const port = 22;

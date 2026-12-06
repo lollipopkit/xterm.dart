@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/terminal_view.dart';
-import 'package:xterm/src/ui/render.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/terminal_view.dart';
+import 'package:xterm_plus/src/ui/render.dart';
 
 void main() {
   testWidgets('DEC cursor blink mode updates the render cursor blink state', (

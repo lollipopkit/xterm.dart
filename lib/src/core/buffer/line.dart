@@ -1,11 +1,11 @@
 import 'dart:math' show min;
 import 'dart:typed_data';
 
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 const _cellSize = 4;
 
@@ -614,8 +614,7 @@ class BufferLine with IndexedItem {
 /// of the cell. Anchors are guaranteed to be stable, retaining their relative
 /// position to each other after mutations to the buffer.
 class CellAnchor {
-  CellAnchor(int offset, {this._owner})
-    : _offset = offset;
+  CellAnchor(int offset, {this._owner}) : _offset = offset;
 
   int _offset;
 

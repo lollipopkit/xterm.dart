@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/input/keytab/keytab.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/core/input/keytab/keytab.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 void main() {
   group('defaultInputHandler', () {

@@ -1,6 +1,6 @@
-import 'package:xterm/src/core/buffer/line.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/core/buffer/line.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
 
 class _LineBuilder {
   _LineBuilder([this._capacity = 80]) {
@@ -37,8 +37,7 @@ class _LineBuilder {
     // rewriting the content from the code point alone would drop.
     final cell = src.createCellData(index);
     cell.content =
-        (cell.content & ~CellContent.widthMask) |
-        (1 << CellContent.widthShift);
+        (cell.content & ~CellContent.widthMask) | (1 << CellContent.widthShift);
     _result.setCellData(_length, cell);
 
     _length++;

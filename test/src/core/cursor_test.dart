@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/core/color.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/core/color.dart';
 
 void main() {
   group('CursorStyle', () {
@@ -140,10 +140,7 @@ void main() {
     test('setBackgroundColorRgb stores RGB with rgb type', () {
       final style = CursorStyle();
       style.setBackgroundColorRgb(100, 200, 50);
-      expect(
-        style.background,
-        (100 << 16) | (200 << 8) | 50 | CellColor.rgb,
-      );
+      expect(style.background, (100 << 16) | (200 << 8) | 50 | CellColor.rgb);
     });
 
     test('resetBackgroundColor clears background', () {

@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/src/ui/scroll_handler.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/src/ui/scroll_handler.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 enum _DragHandleType { none, start, end }
 

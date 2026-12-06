@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/mouse/button_state.dart';
+import 'package:xterm_plus/src/core/mouse/button_state.dart';
 
 void main() {
   group('TerminalMouseButtonState', () {

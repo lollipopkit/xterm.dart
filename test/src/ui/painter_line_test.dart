@@ -3,11 +3,11 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/glyph_atlas.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/glyph_atlas.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 // These assert on the draw calls TerminalPainter.paintLine issues, since that
 // is what run coalescing changes: which cells share a draw and which share a
@@ -250,9 +250,9 @@ class _Painted {
 
   /// Every glyph the line drew, paragraphs and sprites alike, ordered by the
   /// column each sits in.
-  late final List<_Glyph> glyphs =
-      [for (final op in ops) ...op.glyphs(cellWidth)]
-        ..sort((a, b) => a.x.compareTo(b.x));
+  late final List<_Glyph> glyphs = [
+    for (final op in ops) ...op.glyphs(cellWidth),
+  ]..sort((a, b) => a.x.compareTo(b.x));
 
   List<Rect> get rects =>
       ops.whereType<_RectOp>().map((op) => op.rect).toList();

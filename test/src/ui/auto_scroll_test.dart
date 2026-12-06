@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // A selection dragged to the edge of the view and held there.
 //
@@ -133,7 +133,10 @@ class _Harness {
   double get _lineHeight => _viewRect.height / terminal.viewHeight;
 
   Offset offsetOfRow(int row) {
-    return Offset(_viewRect.center.dx, _viewRect.top + (row + 0.5) * _lineHeight);
+    return Offset(
+      _viewRect.center.dx,
+      _viewRect.top + (row + 0.5) * _lineHeight,
+    );
   }
 
   Future<TestGesture> longPressAtRow(int row) async {

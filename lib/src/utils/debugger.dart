@@ -1,9 +1,9 @@
-import 'package:xterm/src/core/color_scheme.dart';
-import 'package:xterm/src/core/escape/handler.dart';
-import 'package:xterm/src/core/program_status.dart';
-import 'package:xterm/src/core/escape/parser.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/base/observable.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/escape/handler.dart';
+import 'package:xterm_plus/src/core/program_status.dart';
+import 'package:xterm_plus/src/core/escape/parser.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/base/observable.dart';
 
 class TerminalCommand {
   TerminalCommand(
@@ -48,7 +48,18 @@ class TerminalDebugger with Observable {
     final end = _parser.tokenEnd;
 
     if (commands.isNotEmpty && commands.last.end == end) {
-      commands.last.explanation.add(explanation);
+      final last = commands.last;
+      last.explanation.add(explanation);
+      if (error && !last.error) {
+        commands[commands.length - 1] = TerminalCommand(
+          last.start,
+          last.end,
+          last.chars,
+          last.escapedChars,
+          last.explanation,
+          true,
+        );
+      }
     } else {
       final charCodes = recorded.sublist(start, end);
       final chars = String.fromCharCodes(charCodes);
@@ -81,7 +92,7 @@ class TerminalDebugger with Observable {
   }
 }
 
-class _TerminalDebuggerHandler implements EscapeHandler {
+class _TerminalDebuggerHandler implements EscapeHandler, ExtendedEscapeHandler {
   _TerminalDebuggerHandler(this.onCommand);
 
   final void Function(String explanation, {bool error}) onCommand;
@@ -507,6 +518,16 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void saveDecMode(int mode) {
+    onCommand('saveDecMode($mode)');
+  }
+
+  @override
+  void restoreDecMode(int mode) {
+    onCommand('restoreDecMode($mode)');
+  }
+
+  @override
   void setUnknownDecMode(int mode, bool enabled) {
     onCommand('setUnknownDecMode($mode, $enabled)', error: true);
   }
@@ -681,8 +702,33 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void setDynamicColor(int code, int rgb) {
+    onCommand('setDynamicColor($code, 0x${rgb.toRadixString(16)})');
+  }
+
+  @override
+  void resetDynamicColor(int code) {
+    onCommand('resetDynamicColor($code)');
+  }
+
+  @override
   void queryPaletteColor(int index, OscTerminator terminator) {
     onCommand('queryPaletteColor($index, $terminator)');
+  }
+
+  @override
+  void setPaletteColor(int index, int rgb) {
+    onCommand('setPaletteColor($index, 0x${rgb.toRadixString(16)})');
+  }
+
+  @override
+  void resetPaletteColor(int index) {
+    onCommand('resetPaletteColor($index)');
+  }
+
+  @override
+  void resetAllPaletteColors() {
+    onCommand('resetAllPaletteColors');
   }
 
   @override
