@@ -1,1 +1,1 @@
-export 'package:xterm/src/core/cursor_type.dart';
+export 'package:xterm_plus/src/core/cursor_type.dart';

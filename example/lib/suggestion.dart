@@ -7,8 +7,8 @@ import 'package:example/src/suggestion_engine.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
-import 'package:xterm/xterm.dart';
-import 'package:xterm/suggestion.dart';
+import 'package:xterm_plus/xterm_plus.dart';
+import 'package:xterm_plus/suggestion.dart';
 
 final engine = SuggestionEngine();
 

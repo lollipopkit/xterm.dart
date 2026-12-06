@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:xterm/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
 
 class TerminalTheme {
   const TerminalTheme({

@@ -21,7 +21,7 @@ environment:
   sdk: ">=3.0.0 <4.0.0"
 
 dependencies:
-  xterm:
+  xterm_plus:
     path: ../
 
   dartssh2:

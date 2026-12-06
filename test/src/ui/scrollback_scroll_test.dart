@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// A terminal with scrollback, and the scroll controller that shows it.
 Future<(ScrollController, double)> pumpTerminal(WidgetTester tester) async {
@@ -29,16 +29,25 @@ Future<(ScrollController, double)> pumpTerminal(WidgetTester tester) async {
 
 Future<void> wheel(WidgetTester tester, double dy) async {
   await tester.sendEventToBinding(
-    PointerScrollEvent(position: const Offset(100, 300), scrollDelta: Offset(0, dy)),
+    PointerScrollEvent(
+      position: const Offset(100, 300),
+      scrollDelta: Offset(0, dy),
+    ),
   );
   await tester.pump();
 }
 
 void main() {
   // What one notch of the wheel is, in each engine's logical pixels.
-  final notch = {TargetPlatform.macOS: 40.0, TargetPlatform.windows: 100.0, TargetPlatform.linux: 53.0};
+  final notch = {
+    TargetPlatform.macOS: 40.0,
+    TargetPlatform.windows: 100.0,
+    TargetPlatform.linux: 53.0,
+  };
 
-  testWidgets('a notch of the wheel scrolls the scrollback three lines', (tester) async {
+  testWidgets('a notch of the wheel scrolls the scrollback three lines', (
+    tester,
+  ) async {
     final (scroll, lineHeight) = await pumpTerminal(tester);
     final before = scroll.position.pixels;
     await wheel(tester, -notch[defaultTargetPlatform]!);
@@ -58,7 +67,9 @@ void main() {
     expect(before - scroll.position.pixels, closeTo(lineHeight, 0.001));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('at the end of the scrollback the wheel goes to the page', (tester) async {
+  testWidgets('at the end of the scrollback the wheel goes to the page', (
+    tester,
+  ) async {
     final page = ScrollController();
     final terminal = Terminal(maxLines: 1000)..write('line\n' * 50);
     await tester.pumpWidget(
@@ -80,7 +91,10 @@ void main() {
 
     // The terminal is at its bottom already: down is the page's.
     await tester.sendEventToBinding(
-      const PointerScrollEvent(position: Offset(100, 200), scrollDelta: Offset(0, 40)),
+      const PointerScrollEvent(
+        position: Offset(100, 200),
+        scrollDelta: Offset(0, 40),
+      ),
     );
     await tester.pump();
     expect(page.position.pixels, 140);

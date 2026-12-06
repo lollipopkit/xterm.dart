@@ -1,8 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/core.dart';
-import 'package:xterm/src/ui/scroll_handler.dart';
+import 'package:xterm_plus/core.dart';
+import 'package:xterm_plus/src/ui/scroll_handler.dart';
 
 void main() {
   _multiTouch();

@@ -13,8 +13,8 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 Widget _plain(Widget child) => child;
 Widget _offstage(Widget child) => Offstage(offstage: true, child: child);
@@ -33,7 +33,9 @@ void main() {
       MaterialApp(home: Scaffold(body: wrap(TerminalView(terminal)))),
     );
     await tester.pump();
-    final renders = tester.allRenderObjects.whereType<RenderTerminal>().toList();
+    final renders = tester.allRenderObjects
+        .whereType<RenderTerminal>()
+        .toList();
     expect(renders, isNotEmpty);
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
     return (terminal, renders);

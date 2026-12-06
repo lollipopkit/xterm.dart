@@ -77,7 +77,7 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
   ///
   /// Stored twice, it would be readable from both slots while its index named
   /// one, and the next write to either would detach it from the other as well
-  /// (SERVERBOX-28). A check rather than an assert: release builds are the ones
+  /// A check rather than an assert: release builds are the ones
   /// that would corrupt. Move an item with [swap], which takes it out of its
   /// slot first; clearing the old slot here would leave a hole, which is worse.
   @pragma('vm:prefer-inline')

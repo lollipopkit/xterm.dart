@@ -1,4 +1,4 @@
-import 'package:xterm/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
 
 class EscapeEmitter {
   const EscapeEmitter();

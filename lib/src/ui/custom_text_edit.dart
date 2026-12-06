@@ -367,7 +367,7 @@ class CustomTextEditState extends State<CustomTextEdit>
     if (_caretRect == Rect.zero) return;
     // After the frame, not now: the input method can call in mid-layout, and
     // `ensureVisible` walks up through ancestors that may not be laid out yet
-    // — a list item the host is still building threw (SERVERBOX-11T).
+    // — a list item the host is still building threw.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final renderBox = context.findRenderObject() as RenderBox?;
@@ -922,7 +922,7 @@ class CustomTextEditState extends State<CustomTextEdit>
   void insertContent(KeyboardInsertedContent content) {
     // Text only. A keyboard inserts stickers and GIFs this way too, whose
     // bytes are an image a terminal cannot show and not UTF-8 at all: decoding
-    // them threw (SERVERBOX-146).
+    // them threw.
     final data = content.data;
     if (data == null || !content.mimeType.startsWith('text/')) return;
     widget.onInsert(utf8.decode(data, allowMalformed: true));
@@ -1343,7 +1343,7 @@ class CustomTextEditState extends State<CustomTextEdit>
     }
 
     // The clipboard can refuse — on Windows another program may hold it open —
-    // and nothing awaits this to hear about it (SERVERBOX-1N7). Not copied is
+    // and nothing awaits this to hear about it. Not copied is
     // the outcome either way, so it is not reported as copied.
     // Nor is a copy that lands after this edit is gone anyone's to report.
     Clipboard.setData(ClipboardData(text: selectedText)).then(

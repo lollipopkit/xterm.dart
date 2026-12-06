@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/state.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/core/cursor.dart';
+import 'package:xterm_plus/src/core/state.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
 
 class _TestTerminalState implements TerminalState {
   @override

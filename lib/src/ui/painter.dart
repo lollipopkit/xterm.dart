@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 
 import 'package:flutter/rendering.dart';
-import 'package:xterm/src/ui/char_metrics.dart';
-import 'package:xterm/src/ui/glyph_atlas.dart';
-import 'package:xterm/src/ui/palette_builder.dart';
-import 'package:xterm/src/ui/paragraph_cache.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/char_metrics.dart';
+import 'package:xterm_plus/src/ui/glyph_atlas.dart';
+import 'package:xterm_plus/src/ui/palette_builder.dart';
+import 'package:xterm_plus/src/ui/paragraph_cache.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// Encapsulates the logic for painting various terminal elements.
 ///
@@ -33,6 +33,13 @@ class TerminalPainter {
   late var _foregroundArgb = _theme.foreground.toARGB32();
 
   late var _backgroundArgb = _theme.background.toARGB32();
+
+  late var _cursorColor = _theme.cursor;
+
+  int? _dynamicForeground;
+  int? _dynamicBackground;
+  int? _dynamicCursor;
+  Map<int, int> _dynamicPalette = const {};
 
   /// Size of each character in the terminal.
   late var _cellSize = _measureCharSize();
@@ -196,10 +203,51 @@ class TerminalPainter {
   set theme(TerminalTheme value) {
     if (value == _theme) return;
     _theme = value;
-    _colorPalette = PaletteBuilder(value).build();
+    _rebuildColors();
+  }
+
+  /// Effective background color after applying any `OSC 11` override.
+  Color get effectiveBackground => Color(_backgroundArgb);
+
+  /// Effective cursor color after applying any `OSC 12` override.
+  Color get effectiveCursor => _cursorColor;
+
+  /// Applies dynamic color overrides from `OSC 4 / 10 / 11 / 12` (or clears
+  /// them when omitted).
+  void setDynamicColors({
+    int? foreground,
+    int? background,
+    int? cursor,
+    Map<int, int> palette = const {},
+  }) {
+    _dynamicForeground = foreground;
+    _dynamicBackground = background;
+    _dynamicCursor = cursor;
+    _dynamicPalette = palette.isEmpty ? const {} : Map<int, int>.of(palette);
+    _rebuildColors();
+  }
+
+  void _rebuildColors() {
+    final built = PaletteBuilder(_theme).build();
+    if (_dynamicPalette.isNotEmpty) {
+      for (final entry in _dynamicPalette.entries) {
+        final index = entry.key;
+        if (index >= 0 && index < built.length) {
+          built[index] = Color(0xFF000000 | (entry.value & 0xFFFFFF));
+        }
+      }
+    }
+    _colorPalette = built;
     _paletteArgb = _packPalette(_colorPalette);
-    _foregroundArgb = value.foreground.toARGB32();
-    _backgroundArgb = value.background.toARGB32();
+    _foregroundArgb = _dynamicForeground != null
+        ? (0xFF000000 | (_dynamicForeground! & 0xFFFFFF))
+        : _theme.foreground.toARGB32();
+    _backgroundArgb = _dynamicBackground != null
+        ? (0xFF000000 | (_dynamicBackground! & 0xFFFFFF))
+        : _theme.background.toARGB32();
+    _cursorColor = _dynamicCursor != null
+        ? Color(0xFF000000 | (_dynamicCursor! & 0xFFFFFF))
+        : _theme.cursor;
     _glyphCache.clear();
     _runCache.clear();
     _clusterCache.clear();
@@ -242,7 +290,7 @@ class TerminalPainter {
     bool hasFocus = true,
   }) {
     final paint = Paint()
-      ..color = _theme.cursor
+      ..color = _cursorColor
       ..strokeWidth = 1;
 
     if (!hasFocus) {
@@ -275,7 +323,12 @@ class TerminalPainter {
   @pragma('vm:prefer-inline')
   /// [length] is in cells and may be fractional: the selection highlight is
   /// drawn part way between two of them while it is catching up with a drag.
-  void paintHighlight(Canvas canvas, Offset offset, double length, Color color) {
+  void paintHighlight(
+    Canvas canvas,
+    Offset offset,
+    double length,
+    Color color,
+  ) {
     final endOffset = offset.translate(
       length * _cellSize.width,
       _cellSize.height,

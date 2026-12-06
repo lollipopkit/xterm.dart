@@ -5,25 +5,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/buffer/range.dart';
-import 'package:xterm/src/core/cursor_type.dart';
-import 'package:xterm/src/core/input/keys.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/controller.dart';
-import 'package:xterm/src/ui/custom_text_edit.dart';
-import 'package:xterm/src/ui/gesture/gesture_handler.dart';
-import 'package:xterm/src/ui/input_map.dart';
-import 'package:xterm/src/ui/keyboard_listener.dart';
-import 'package:xterm/src/ui/prediction_overlay.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/src/ui/scroll_handler.dart';
-import 'package:xterm/src/ui/shortcut/actions.dart';
-import 'package:xterm/src/ui/shortcut/shortcuts.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/terminal_theme.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/buffer/range.dart';
+import 'package:xterm_plus/src/core/cursor_type.dart';
+import 'package:xterm_plus/src/core/input/keys.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/controller.dart';
+import 'package:xterm_plus/src/ui/custom_text_edit.dart';
+import 'package:xterm_plus/src/ui/gesture/gesture_handler.dart';
+import 'package:xterm_plus/src/ui/input_map.dart';
+import 'package:xterm_plus/src/ui/keyboard_listener.dart';
+import 'package:xterm_plus/src/ui/prediction_overlay.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/src/ui/scroll_handler.dart';
+import 'package:xterm_plus/src/ui/shortcut/actions.dart';
+import 'package:xterm_plus/src/ui/shortcut/shortcuts.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/terminal_theme.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 class TerminalView extends StatefulWidget {
   const TerminalView(
@@ -215,6 +215,7 @@ class TerminalViewState extends State<TerminalView>
     with TickerProviderStateMixin {
   var _prevIsAltBuffer = false;
   var _prevMouseMode = MouseMode.none;
+  int? _prevDynamicBackground;
 
   late FocusNode _focusNode;
 
@@ -323,6 +324,7 @@ class TerminalViewState extends State<TerminalView>
     _selectionAnimation.addListener(_applySelectionAnimation);
     _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
     _prevMouseMode = widget.terminal.mouseMode;
+    _prevDynamicBackground = widget.terminal.dynamicBackground;
     super.initState();
     _updateCursorBlink(scheduleSetState: false);
   }
@@ -345,6 +347,7 @@ class TerminalViewState extends State<TerminalView>
       widget.terminal.addInputListener(_handleTerminalInput);
       _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
       _prevMouseMode = widget.terminal.mouseMode;
+      _prevDynamicBackground = widget.terminal.dynamicBackground;
       _updateCursorBlink(resetVisible: true);
       // Anchored in the old terminal's buffer, so it means nothing here.
       if (oldWidget.controller == widget.controller) {
@@ -582,10 +585,11 @@ class TerminalViewState extends State<TerminalView>
 
     child = MouseRegion(cursor: widget.mouseCursor, child: child);
 
+    final background = widget.terminal.dynamicBackground != null
+        ? Color(0xFF000000 | widget.terminal.dynamicBackground!)
+        : widget.theme.background;
     child = Container(
-      color: widget.theme.background.withValues(
-        alpha: widget.backgroundOpacity,
-      ),
+      color: background.withValues(alpha: widget.backgroundOpacity),
       padding: widget.padding,
       child: child,
     );
@@ -684,9 +688,13 @@ class TerminalViewState extends State<TerminalView>
 
     final isAltBuffer = widget.terminal.isUsingAltBuffer;
     final mouseMode = widget.terminal.mouseMode;
-    if (_prevIsAltBuffer != isAltBuffer || _prevMouseMode != mouseMode) {
+    final dynamicBackground = widget.terminal.dynamicBackground;
+    if (_prevIsAltBuffer != isAltBuffer ||
+        _prevMouseMode != mouseMode ||
+        _prevDynamicBackground != dynamicBackground) {
       _prevIsAltBuffer = isAltBuffer;
       _prevMouseMode = mouseMode;
+      _prevDynamicBackground = dynamicBackground;
       shouldUpdate = true;
     }
 
@@ -897,7 +905,7 @@ class TerminalViewState extends State<TerminalView>
   void _scrollToBottom() {
     final position = _scrollableKey.currentState?.position;
     // A position not yet laid out has no extent: `maxScrollExtent` asserts one
-    // with `!`, and a key typed in that frame threw (SERVERBOX-14B).
+    // with `!`, and a key typed in that frame threw.
     if (position != null && position.hasContentDimensions) {
       // Where a view following the output sits, which is the bottom unless
       // a keyboard is still sliding: see `followOffset`.

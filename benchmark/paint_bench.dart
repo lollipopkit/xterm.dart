@@ -30,10 +30,10 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 /// Number of frames recorded per measurement, after [_warmupFrames].
 const _measuredFrames = 30;
@@ -109,7 +109,10 @@ _Result _run(_Profile profile, int cols, int rows) {
   // Count on a throwaway pass, so the counting wrapper's own overhead stays
   // out of the timed pass below.
   final countingRecorder = PictureRecorder();
-  final counting = _CountingCanvas(Canvas(countingRecorder), painter.cellSize.width);
+  final counting = _CountingCanvas(
+    Canvas(countingRecorder),
+    painter.cellSize.width,
+  );
   _paintFrame(painter, terminal, counting, rows);
   countingRecorder.endRecording().dispose();
 

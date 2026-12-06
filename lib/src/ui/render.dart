@@ -5,23 +5,23 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/buffer/line.dart';
-import 'package:xterm/src/core/buffer/range.dart';
-import 'package:xterm/src/core/buffer/range_line.dart';
-import 'package:xterm/src/core/buffer/segment.dart';
-import 'package:xterm/src/core/cursor_type.dart';
-import 'package:xterm/src/core/mouse/button.dart';
-import 'package:xterm/src/core/mouse/button_state.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/controller.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/prediction_overlay.dart';
-import 'package:xterm/src/ui/selection_mode.dart';
-import 'package:xterm/src/ui/terminal_size.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/terminal_theme.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/buffer/line.dart';
+import 'package:xterm_plus/src/core/buffer/range.dart';
+import 'package:xterm_plus/src/core/buffer/range_line.dart';
+import 'package:xterm_plus/src/core/buffer/segment.dart';
+import 'package:xterm_plus/src/core/cursor_type.dart';
+import 'package:xterm_plus/src/core/mouse/button.dart';
+import 'package:xterm_plus/src/core/mouse/button_state.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/controller.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/prediction_overlay.dart';
+import 'package:xterm_plus/src/ui/selection_mode.dart';
+import 'package:xterm_plus/src/ui/terminal_size.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/terminal_theme.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 typedef EditableRectCallback = void Function(Rect rect, Rect caretRect);
 
@@ -52,10 +52,25 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
        );
 
   Terminal _terminal;
+  int _appliedColorRevision = -1;
+
+  void _syncDynamicColors() {
+    final rev = _terminal.colorRevision;
+    if (_appliedColorRevision == rev) return;
+    _appliedColorRevision = rev;
+    _painter.setDynamicColors(
+      foreground: _terminal.dynamicForeground,
+      background: _terminal.dynamicBackground,
+      cursor: _terminal.dynamicCursor,
+      palette: _terminal.dynamicPalette,
+    );
+  }
+
   set terminal(Terminal terminal) {
     if (_terminal == terminal) return;
     if (attached) _terminal.removeListener(_onTerminalChange);
     _terminal = terminal;
+    _appliedColorRevision = -1;
     if (attached) _terminal.addListener(_onTerminalChange);
     _resizeTerminalIfNeeded();
     markNeedsLayout();
@@ -770,6 +785,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   void _paint(PaintingContext context, Offset offset) {
+    _syncDynamicColors();
     final canvas = context.canvas;
 
     final lines = _terminal.buffer.lines;
@@ -949,7 +965,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     final style = _painter.textStyle.toTextStyle(
       color: _painter.resolveForegroundColor(_terminal.cursor.foreground),
-      backgroundColor: _painter.theme.background,
+      backgroundColor: _painter.effectiveBackground,
       underline: true,
     );
 

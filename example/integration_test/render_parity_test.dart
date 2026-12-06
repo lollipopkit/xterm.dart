@@ -29,8 +29,8 @@ import 'package:integration_test/integration_test.dart';
 // onto it to satisfy a test. This file is part of the package's own
 // verification rather than a consumer of it.
 // ignore: implementation_imports
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// Declared in the example's pubspec, so it is registered without a
 /// [FontLoader]. A real font matters for the same reason it does in the unit
@@ -144,12 +144,11 @@ Future<Uint8List> _reference(
         italic: italic,
       );
 
-      final paragraph =
-          (ParagraphBuilder(style.getParagraphStyle())
-                ..pushStyle(style.getTextStyle(textScaler: painter.textScaler))
-                ..addText(text))
-              .build()
-            ..layout(const ParagraphConstraints(width: double.infinity));
+      final paragraph = (ParagraphBuilder(style.getParagraphStyle())
+            ..pushStyle(style.getTextStyle(textScaler: painter.textScaler))
+            ..addText(text))
+          .build()
+        ..layout(const ParagraphConstraints(width: double.infinity));
 
       // Snapped the way the atlas snaps, because that is deliberate: a sprite
       // drawn between two device pixels is resampled rather than copied.

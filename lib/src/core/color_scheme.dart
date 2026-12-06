@@ -120,6 +120,64 @@ class TerminalColorScheme {
     return ((l + 0.05) * (l + 0.05)) <= 0.15;
   }
 
+  /// Parses an X11 / xterm color specification (`rgb:R/G/B` with 1..4 hex
+  /// digits per channel, or `#RGB`, `#RRGGBB`, `#RRRGGGBBB`, `#RRRRGGGGBBBB`)
+  /// into a 24-bit `0xRRGGBB` integer, or returns `null` if invalid.
+  static int? parseX11Color(String spec) {
+    final trimmed = spec.trim();
+    if (trimmed.isEmpty) return null;
+
+    int? scaleHexChannel(String hex, {required bool scaleShort}) {
+      if (hex.isEmpty || hex.length > 4) return null;
+      for (var i = 0; i < hex.length; i++) {
+        final cu = hex.codeUnitAt(i);
+        final isDigit = cu >= 0x30 && cu <= 0x39;
+        final isUpper = cu >= 0x41 && cu <= 0x46;
+        final isLower = cu >= 0x61 && cu <= 0x66;
+        if (!isDigit && !isUpper && !isLower) return null;
+      }
+      final value = int.parse(hex, radix: 16);
+      return switch (hex.length) {
+        1 => scaleShort ? value * 0x11 : value << 4,
+        2 => value,
+        3 => value >> 4,
+        4 => value >> 8,
+        _ => null,
+      };
+    }
+
+    if (trimmed.length > 4 && trimmed.substring(0, 4).toLowerCase() == 'rgb:') {
+      final parts = trimmed.substring(4).split('/');
+      if (parts.length != 3) return null;
+      final r = scaleHexChannel(parts[0], scaleShort: true);
+      final g = scaleHexChannel(parts[1], scaleShort: true);
+      final b = scaleHexChannel(parts[2], scaleShort: true);
+      if (r == null || g == null || b == null) return null;
+      return (r << 16) | (g << 8) | b;
+    }
+
+    if (trimmed.startsWith('#')) {
+      final hex = trimmed.substring(1);
+      if (hex.length != 3 &&
+          hex.length != 6 &&
+          hex.length != 9 &&
+          hex.length != 12) {
+        return null;
+      }
+      final width = hex.length ~/ 3;
+      final r = scaleHexChannel(hex.substring(0, width), scaleShort: false);
+      final g = scaleHexChannel(
+        hex.substring(width, width * 2),
+        scaleShort: false,
+      );
+      final b = scaleHexChannel(hex.substring(width * 2), scaleShort: false);
+      if (r == null || g == null || b == null) return null;
+      return (r << 16) | (g << 8) | b;
+    }
+
+    return null;
+  }
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;

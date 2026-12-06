@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/color.dart';
+import 'package:xterm_plus/src/core/color.dart';
 
 void main() {
   group('NamedColor', () {

@@ -2,8 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/ui/custom_text_edit.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/custom_text_edit.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // The iOS edit menu. A paste from a menu Flutter draws reads the clipboard
 // from Dart, which iOS answers with a permission prompt every time; the

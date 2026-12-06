@@ -3,11 +3,11 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/core/buffer/cell_flags.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/core/buffer/cell_flags.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 // A cell that is not part of a run is drawn out of the glyph atlas: one sprite,
 // rasterised without a colour and tinted as it is drawn. So the two things

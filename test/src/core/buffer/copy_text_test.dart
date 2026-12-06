@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // What ends up on the clipboard. Every case here was wrong before the test
 // existed, and each was wrong silently: the text came out shorter, which reads
@@ -51,20 +51,14 @@ void main() {
       // A drag that stopped on the character's first column. It is drawn
       // selected, so it has to be copied; it used to come back empty.
       expect(
-        copy(
-          '中文',
-          range: BufferRangeLine(CellOffset(0, 0), CellOffset(1, 0)),
-        ),
+        copy('中文', range: BufferRangeLine(CellOffset(0, 0), CellOffset(1, 0))),
         '中',
       );
     });
 
     test('comes along when only its right column is selected', () {
       expect(
-        copy(
-          '中文',
-          range: BufferRangeLine(CellOffset(1, 0), CellOffset(2, 0)),
-        ),
+        copy('中文', range: BufferRangeLine(CellOffset(1, 0), CellOffset(2, 0))),
         '中',
       );
     });
@@ -90,10 +84,7 @@ void main() {
     test('a line that wrapped on a space keeps it', () {
       // The trim runs at the end of the logical line, not at the end of each
       // row, or this would come back as one word.
-      expect(
-        copy('aaaaaaaaaaaaaaaaaaa bbb'),
-        'aaaaaaaaaaaaaaaaaaa bbb\n',
-      );
+      expect(copy('aaaaaaaaaaaaaaaaaaa bbb'), 'aaaaaaaaaaaaaaaaaaa bbb\n');
     });
   });
 

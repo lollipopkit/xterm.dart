@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 String b64(String text) => base64.encode(utf8.encode(text));
 
@@ -44,7 +44,10 @@ void main() {
       expect(parse('state=idle:id=a//b'), isNull);
       expect(parse('state=idle:id=${'a' * 33}'), isNull);
       expect(parse('state=idle:id=${List.filled(9, 'a').join('/')}'), isNull);
-      expect(parse('state=idle:id=${List.filled(8, 'a').join('/')}'), isNotNull);
+      expect(
+        parse('state=idle:id=${List.filled(8, 'a').join('/')}'),
+        isNotNull,
+      );
       expect(parse('state=idle:id=a,b'), isNull);
     });
 
@@ -89,7 +92,12 @@ void main() {
     const a = ProgramStatusReport(state: ProgramState.done, id: ['a/b']);
     const b = ProgramStatusReport(state: ProgramState.done, id: ['a', 'b']);
     expect(a.sameAs(b), isFalse);
-    expect(b.sameAs(const ProgramStatusReport(state: ProgramState.done, id: ['a', 'b'])), isTrue);
+    expect(
+      b.sameAs(
+        const ProgramStatusReport(state: ProgramState.done, id: ['a', 'b']),
+      ),
+      isTrue,
+    );
   });
 
   group('TerminalProgress.parse', () {
@@ -100,10 +108,7 @@ void main() {
         TerminalProgress.parse(['4', '2'])!.state,
         TerminalProgressState.error,
       );
-      expect(
-        TerminalProgress.parse(['4', '3', '20'])!.percent,
-        isNull,
-      );
+      expect(TerminalProgress.parse(['4', '3', '20'])!.percent, isNull);
       expect(TerminalProgress.parse(['4', '1', '250'])!.percent, 100);
       expect(TerminalProgress.parse(['4', '9']), isNull);
       expect(TerminalProgress.parse(['hello']), isNull);
@@ -112,8 +117,10 @@ void main() {
 
   group('ShellMark.parse', () {
     test('reads the mark and exit code', () {
-      expect(ShellMark.parse(['A', 'special_key=1'])!.kind,
-          ShellMarkKind.promptStart);
+      expect(
+        ShellMark.parse(['A', 'special_key=1'])!.kind,
+        ShellMarkKind.promptStart,
+      );
       expect(ShellMark.parse(['D', '2'])!.exitCode, 2);
       expect(ShellMark.parse(['D'])!.exitCode, isNull);
       expect(ShellMark.parse(['P']), isNull);
@@ -195,7 +202,9 @@ void main() {
       final records = ProgramStatusRecords()
         ..apply(const ShellMark(ShellMarkKind.commandExecuted));
       expect(records.command!.running, isTrue);
-      records.apply(const ShellMark(ShellMarkKind.commandFinished, exitCode: 1));
+      records.apply(
+        const ShellMark(ShellMarkKind.commandFinished, exitCode: 1),
+      );
       expect(records.command!.failed, isTrue);
     });
 
