@@ -3,8 +3,11 @@ import 'package:mockito/mockito.dart';
 import 'package:test/test.dart';
 import 'package:xterm_plus/xterm_plus.dart';
 
-@GenerateNiceMocks([MockSpec<EscapeHandler>()])
+@GenerateNiceMocks([MockSpec<FullEscapeHandler>(as: #MockEscapeHandler)])
 import 'parser_test.mocks.dart';
+
+abstract class FullEscapeHandler
+    implements EscapeHandler, ExtendedEscapeHandler {}
 
 void main() {
   group('EscapeParser', () {

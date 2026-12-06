@@ -29,7 +29,9 @@ import 'package:xterm_plus/src/utils/circular_buffer.dart';
 /// [buffer] and events such as [onTitleChange] or [onBell], as well as
 /// translating user input into escape sequences that the application can
 /// understand.
-class Terminal with Observable implements TerminalState, EscapeHandler {
+class Terminal
+    with Observable
+    implements TerminalState, EscapeHandler, ExtendedEscapeHandler {
   /// The number of lines that the scrollback buffer can hold. If the buffer
   /// exceeds this size, the lines at the top of the buffer will be removed.
   final int maxLines;
@@ -168,8 +170,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   bool _colorSchemeUpdatesMode = false;
 
   final _savedDecModes = <int, bool>{};
-  MouseMode? _savedMouseMode;
-  MouseReportMode? _savedMouseReportMode;
+  final _savedMouseModes = <int, MouseMode>{};
+  final _savedMouseReportModes = <int, MouseReportMode>{};
 
   TerminalColorScheme _colorScheme;
 
@@ -280,6 +282,26 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   bool get _effectiveIsDark => _dynamicBackground != null
       ? TerminalColorScheme.isDarkRgb(_dynamicBackground!)
       : _colorScheme.isDark;
+
+  void _clearDynamicColors() {
+    if (_dynamicForeground == null &&
+        _dynamicBackground == null &&
+        _dynamicCursor == null &&
+        _dynamicPalette.isEmpty) {
+      return;
+    }
+    _dynamicForeground = null;
+    _dynamicBackground = null;
+    _dynamicCursor = null;
+    _dynamicPalette.clear();
+    _colorRevision++;
+  }
+
+  void _clearSavedDecModes() {
+    _savedDecModes.clear();
+    _savedMouseModes.clear();
+    _savedMouseReportModes.clear();
+  }
 
   /// Updates the terminal's reported colors and dark/light appearance.
   ///
@@ -707,19 +729,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
     _colorSchemeUpdatesMode = false;
-    _savedDecModes.clear();
-    _savedMouseMode = null;
-    _savedMouseReportMode = null;
-    if (_dynamicForeground != null ||
-        _dynamicBackground != null ||
-        _dynamicCursor != null ||
-        _dynamicPalette.isNotEmpty) {
-      _dynamicForeground = null;
-      _dynamicBackground = null;
-      _dynamicCursor = null;
-      _dynamicPalette.clear();
-      _colorRevision++;
-    }
+    _clearSavedDecModes();
+    _clearDynamicColors();
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _tabStops.reset();
@@ -748,9 +759,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
     _colorSchemeUpdatesMode = false;
-    _savedDecModes.clear();
-    _savedMouseMode = null;
-    _savedMouseReportMode = null;
+    _clearSavedDecModes();
+    _clearDynamicColors();
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _mainBuffer.softReset();
@@ -928,7 +938,18 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     return enabled ? 1 : 2;
   }
 
+  /// Restores a saved DEC private mode value.
+  ///
+  /// Deliberately omits mode `1001` (highlight tracking, reported as
+  /// permanently reset) and mode `1048` (save/restore cursor action rather
+  /// than a persistent boolean mode), unlike `EscapeParser._setDecMode`.
   void _applyDecMode(int mode, bool enabled) {
+    if (_applyDecDisplayMode(mode, enabled)) return;
+    if (_applyDecBufferMode(mode, enabled)) return;
+    _applyDecInputMode(mode, enabled);
+  }
+
+  bool _applyDecDisplayMode(int mode, bool enabled) {
     switch (mode) {
       case 1:
         setCursorKeysMode(enabled);
@@ -940,43 +961,23 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
         setOriginMode(enabled);
       case 7:
         setAutoWrapMode(enabled);
-      case 9:
-        setMouseMode(enabled ? MouseMode.clickOnly : MouseMode.none);
       case 12:
       case 13:
         setCursorBlinkMode(enabled);
       case 25:
         setCursorVisibleMode(enabled);
-      case 47:
-        if (enabled) {
-          useAltBuffer();
-        } else {
-          useMainBuffer();
-        }
       case 66:
         setAppKeypadMode(enabled);
-      case 1000:
-        setMouseMode(enabled ? MouseMode.upDownScroll : MouseMode.none);
-      case 1002:
-        setMouseMode(enabled ? MouseMode.upDownScrollDrag : MouseMode.none);
-      case 1003:
-        setMouseMode(enabled ? MouseMode.upDownScrollMove : MouseMode.none);
-      case 1004:
-        setReportFocusMode(enabled);
-      case 1005:
-        setMouseReportMode(
-          enabled ? MouseReportMode.utf : MouseReportMode.normal,
-        );
-      case 1006:
-        setMouseReportMode(
-          enabled ? MouseReportMode.sgr : MouseReportMode.normal,
-        );
-      case 1007:
-        setAltBufferMouseScrollMode(enabled);
-      case 1015:
-        setMouseReportMode(
-          enabled ? MouseReportMode.urxvt : MouseReportMode.normal,
-        );
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  bool _applyDecBufferMode(int mode, bool enabled) {
+    switch (mode) {
+      case 47:
+        enabled ? useAltBuffer() : useMainBuffer();
       case 1047:
         if (enabled) {
           useAltBuffer();
@@ -993,6 +994,18 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
           useMainBuffer();
           restoreCursor();
         }
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void _applyDecInputMode(int mode, bool enabled) {
+    switch (mode) {
+      case 1004:
+        setReportFocusMode(enabled);
+      case 1007:
+        setAltBufferMouseScrollMode(enabled);
       case 2004:
         setBracketedPasteMode(enabled);
       case 2031:
@@ -1255,11 +1268,11 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   @override
   void saveDecMode(int mode) {
     if (_isMouseProtocolMode(mode)) {
-      _savedMouseMode = _mouseMode;
+      _savedMouseModes[mode] = _mouseMode;
       return;
     }
     if (_isMouseReportMode(mode)) {
-      _savedMouseReportMode = _mouseReportMode;
+      _savedMouseReportModes[mode] = _mouseReportMode;
       return;
     }
     final enabled = _decModeEnabled(mode);
@@ -1271,12 +1284,12 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   @override
   void restoreDecMode(int mode) {
     if (_isMouseProtocolMode(mode)) {
-      final saved = _savedMouseMode;
+      final saved = _savedMouseModes[mode];
       if (saved != null) setMouseMode(saved);
       return;
     }
     if (_isMouseReportMode(mode)) {
-      final saved = _savedMouseReportMode;
+      final saved = _savedMouseReportModes[mode];
       if (saved != null) setMouseReportMode(saved);
       return;
     }

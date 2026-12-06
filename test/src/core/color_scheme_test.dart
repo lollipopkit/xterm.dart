@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xterm_plus/src/ui/palette_builder.dart';
+import 'package:xterm_plus/utils.dart';
 import 'package:xterm_plus/xterm_plus.dart';
 
 final _lightScheme = TerminalColorScheme(
@@ -324,6 +325,9 @@ void main() {
       expect(TerminalColorScheme.parseX11Color('#123456789abc'), 0x12569A);
       expect(TerminalColorScheme.parseX11Color('invalid'), isNull);
       expect(TerminalColorScheme.parseX11Color('rgb:12/34'), isNull);
+      expect(TerminalColorScheme.parseX11Color('rgb:+12/34/56'), isNull);
+      expect(TerminalColorScheme.parseX11Color('rgb: 12/34/56'), isNull);
+      expect(TerminalColorScheme.parseX11Color('#+12345'), isNull);
     });
 
     test('OSC 4/10/11/12 setters and OSC 104/110/111/112 resets update queries and Mode 2031', () {
@@ -358,15 +362,24 @@ void main() {
       expect(outputs, ['\x1b[?997;1n']);
     });
 
-    test('RIS clears all dynamic color overrides', () {
+    test('RIS and DECSTR clear all dynamic color overrides', () {
       final terminal = Terminal();
       terminal.write('\x1b]10;#112233\x07\x1b]4;5;#445566\x07');
       expect(terminal.dynamicForeground, 0x112233);
       expect(terminal.dynamicPalette[5], 0x445566);
 
+      final revBeforeRis = terminal.colorRevision;
       terminal.write('\x1bc');
       expect(terminal.dynamicForeground, isNull);
       expect(terminal.dynamicPalette, isEmpty);
+      expect(terminal.colorRevision, greaterThan(revBeforeRis));
+
+      terminal.write('\x1b]11;#abcdef\x07\x1b]4;2;#223344\x07');
+      final revBeforeDecstr = terminal.colorRevision;
+      terminal.write('\x1b[!p');
+      expect(terminal.dynamicBackground, isNull);
+      expect(terminal.dynamicPalette, isEmpty);
+      expect(terminal.colorRevision, greaterThan(revBeforeDecstr));
     });
 
     test('XTSAVE and XTRESTORE save, restore, and clear on reset', () {
@@ -395,10 +408,28 @@ void main() {
       expect(terminal.mouseMode, MouseMode.upDownScrollDrag);
       expect(terminal.mouseReportMode, MouseReportMode.sgr);
 
+      // Restoring an unsaved mouse mode is a no-op and does not use another
+      // mode's saved snapshot.
+      final fresh = Terminal();
+      fresh.write('\x1b[?1002h\x1b[?1002s\x1b[?1002l');
+      expect(fresh.mouseMode, MouseMode.none);
+      fresh.write('\x1b[?1000r');
+      expect(fresh.mouseMode, MouseMode.none);
+      fresh.write('\x1b[?1002r');
+      expect(fresh.mouseMode, MouseMode.upDownScrollDrag);
+
       // DECSTR clears saved state, so a subsequent restore is a no-op.
       terminal.write('\x1b[!p\x1b[?2004;1002r');
       expect(terminal.bracketedPasteMode, isFalse);
       expect(terminal.mouseMode, MouseMode.none);
+    });
+
+    test('TerminalDebugger preserves error flag when merging explanations', () {
+      final debugger = TerminalDebugger();
+      debugger.write('\x1b]10;#112233;bad-color\x07');
+      expect(debugger.commands, hasLength(1));
+      expect(debugger.commands.single.error, isTrue);
+      expect(debugger.commands.single.explanation, hasLength(2));
     });
 
     test('EscapeHandler can be extended overriding only selected methods', () {

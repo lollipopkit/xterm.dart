@@ -4,10 +4,9 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:xterm_plus/src/core/color_scheme.dart' as _i5;
-import 'package:xterm_plus/src/core/escape/handler.dart' as _i2;
-import 'package:xterm_plus/src/core/mouse/mode.dart' as _i3;
-import 'package:xterm_plus/src/core/program_status.dart' as _i4;
+import 'package:xterm_plus/xterm_plus.dart' as _i3;
+
+import 'parser_test.dart' as _i2;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -25,10 +24,10 @@ import 'package:xterm_plus/src/core/program_status.dart' as _i4;
 // ignore_for_file: subtype_of_sealed_class
 // ignore_for_file: invalid_use_of_internal_member
 
-/// A class which mocks [EscapeHandler].
+/// A class which mocks [FullEscapeHandler].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
+class MockEscapeHandler extends _i1.Mock implements _i2.FullEscapeHandler {
   @override
   void writeChar(int? char) => super.noSuchMethod(
     Invocation.method(#writeChar, [char]),
@@ -510,18 +509,6 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   );
 
   @override
-  void saveDecMode(int? mode) => super.noSuchMethod(
-    Invocation.method(#saveDecMode, [mode]),
-    returnValueForMissingStub: null,
-  );
-
-  @override
-  void restoreDecMode(int? mode) => super.noSuchMethod(
-    Invocation.method(#restoreDecMode, [mode]),
-    returnValueForMissingStub: null,
-  );
-
-  @override
   void setUnknownDecMode(int? mode, bool? enabled) => super.noSuchMethod(
     Invocation.method(#setUnknownDecMode, [mode, enabled]),
     returnValueForMissingStub: null,
@@ -720,7 +707,7 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   );
 
   @override
-  void terminalStatus(_i4.TerminalStatusEvent? event) => super.noSuchMethod(
+  void terminalStatus(_i3.TerminalStatusEvent? event) => super.noSuchMethod(
     Invocation.method(#terminalStatus, [event]),
     returnValueForMissingStub: null,
   );
@@ -732,11 +719,36 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   );
 
   @override
-  void queryDynamicColor(int? code, _i5.OscTerminator? terminator) =>
+  void queryDynamicColor(int? code, _i3.OscTerminator? terminator) =>
       super.noSuchMethod(
         Invocation.method(#queryDynamicColor, [code, terminator]),
         returnValueForMissingStub: null,
       );
+
+  @override
+  void queryPaletteColor(int? index, _i3.OscTerminator? terminator) =>
+      super.noSuchMethod(
+        Invocation.method(#queryPaletteColor, [index, terminator]),
+        returnValueForMissingStub: null,
+      );
+
+  @override
+  void unknownOSC(String? code, List<String>? args) => super.noSuchMethod(
+    Invocation.method(#unknownOSC, [code, args]),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void saveDecMode(int? mode) => super.noSuchMethod(
+    Invocation.method(#saveDecMode, [mode]),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void restoreDecMode(int? mode) => super.noSuchMethod(
+    Invocation.method(#restoreDecMode, [mode]),
+    returnValueForMissingStub: null,
+  );
 
   @override
   void setDynamicColor(int? code, int? rgb) => super.noSuchMethod(
@@ -749,13 +761,6 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
     Invocation.method(#resetDynamicColor, [code]),
     returnValueForMissingStub: null,
   );
-
-  @override
-  void queryPaletteColor(int? index, _i5.OscTerminator? terminator) =>
-      super.noSuchMethod(
-        Invocation.method(#queryPaletteColor, [index, terminator]),
-        returnValueForMissingStub: null,
-      );
 
   @override
   void setPaletteColor(int? index, int? rgb) => super.noSuchMethod(
@@ -772,12 +777,6 @@ class MockEscapeHandler extends _i1.Mock implements _i2.EscapeHandler {
   @override
   void resetAllPaletteColors() => super.noSuchMethod(
     Invocation.method(#resetAllPaletteColors, []),
-    returnValueForMissingStub: null,
-  );
-
-  @override
-  void unknownOSC(String? code, List<String>? args) => super.noSuchMethod(
-    Invocation.method(#unknownOSC, [code, args]),
     returnValueForMissingStub: null,
   );
 }

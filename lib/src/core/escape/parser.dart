@@ -1008,8 +1008,11 @@ class EscapeParser {
         handler.unknownCSI(_csi.finalByte);
         return;
       }
-      for (final mode in _csi.params) {
-        handler.restoreDecMode(mode);
+      final modes = List<int>.of(_csi.params);
+      if (handler case final ExtendedEscapeHandler ext) {
+        for (final mode in modes) {
+          ext.restoreDecMode(mode);
+        }
       }
       return;
     }
@@ -1038,8 +1041,11 @@ class EscapeParser {
         handler.unknownCSI(_csi.finalByte);
         return;
       }
-      for (final mode in _csi.params) {
-        handler.saveDecMode(mode);
+      final modes = List<int>.of(_csi.params);
+      if (handler case final ExtendedEscapeHandler ext) {
+        for (final mode in modes) {
+          ext.saveDecMode(mode);
+        }
       }
       return;
     }
@@ -1521,25 +1527,8 @@ class EscapeParser {
     }
 
     final ps0 = osc[0];
-    if (ps0 == '110' || ps0 == '111' || ps0 == '112') {
-      handler.resetDynamicColor(int.parse(ps0) - 100);
+    if (_handleOscColorReset(ps0, osc.sublist(1))) {
       return true;
-    }
-    if (ps0 == '104') {
-      final resetArgs = osc.sublist(1);
-      if (resetArgs.isEmpty || (resetArgs.length == 1 && resetArgs[0].isEmpty)) {
-        handler.resetAllPaletteColors();
-        return true;
-      }
-      var handled = false;
-      for (final arg in resetArgs) {
-        if (arg.isEmpty) continue;
-        final index = int.tryParse(arg);
-        if (index == null || index < 0 || index > 255) continue;
-        handled = true;
-        handler.resetPaletteColor(index);
-      }
-      if (handled) return true;
     }
 
     // Common OSCs
@@ -1574,56 +1563,12 @@ class EscapeParser {
         handler.terminalStatus(event);
         return true;
       }
-      if (ps == '10' || ps == '11' || ps == '12') {
-        final baseCode = int.parse(ps);
-        var handled = false;
-        var unknown = false;
-        for (var i = 0; i < args.length; i++) {
-          final arg = args[i];
-          if (arg.isEmpty) continue;
-          final code = baseCode + i;
-          if (code > 12) {
-            unknown = true;
-            continue;
-          }
-          if (arg == '?') {
-            handled = true;
-            handler.queryDynamicColor(code, terminator);
-          } else if (TerminalColorScheme.parseX11Color(arg) case final rgb?) {
-            handled = true;
-            handler.setDynamicColor(code, rgb);
-          } else {
-            unknown = true;
-          }
-        }
-        if (handled && !unknown) return true;
+      if ((ps == '10' || ps == '11' || ps == '12') &&
+          _handleOscDynamicColor(int.parse(ps), args, terminator)) {
+        return true;
       }
-      if (ps == '4') {
-        var handled = false;
-        var unknown = false;
-        var count = 0;
-        for (var i = 0; i + 1 < args.length; i += 2) {
-          final index = int.tryParse(args[i]);
-          final spec = args[i + 1];
-          if (spec.isEmpty) continue;
-          if (index == null || index < 0 || index > 255) {
-            if (spec != '?') unknown = true;
-            continue;
-          }
-          if (spec == '?') {
-            handled = true;
-            if (count < _maxOsc4QueriesPerSequence) {
-              count++;
-              handler.queryPaletteColor(index, terminator);
-            }
-          } else if (TerminalColorScheme.parseX11Color(spec) case final rgb?) {
-            handled = true;
-            handler.setPaletteColor(index, rgb);
-          } else {
-            unknown = true;
-          }
-        }
-        if (handled && !unknown) return true;
+      if (ps == '4' && _handleOscPaletteColor(args, terminator)) {
+        return true;
       }
     }
 
@@ -1631,6 +1576,103 @@ class EscapeParser {
     handler.unknownOSC(osc[0], osc.sublist(1));
 
     return true;
+  }
+
+  bool _handleOscColorReset(String ps, List<String> args) {
+    final ext = handler is ExtendedEscapeHandler
+        ? handler as ExtendedEscapeHandler
+        : null;
+    if (ext == null) return false;
+    if (ps == '110' || ps == '111' || ps == '112') {
+      ext.resetDynamicColor(int.parse(ps) - 100);
+      return true;
+    }
+    if (ps != '104') return false;
+    if (args.isEmpty || (args.length == 1 && args[0].isEmpty)) {
+      ext.resetAllPaletteColors();
+      return true;
+    }
+    var handled = false;
+    for (final arg in args) {
+      if (arg.isEmpty) continue;
+      final index = int.tryParse(arg);
+      if (index == null || index < 0 || index > 255) continue;
+      handled = true;
+      ext.resetPaletteColor(index);
+    }
+    return handled;
+  }
+
+  bool _handleOscDynamicColor(
+    int baseCode,
+    List<String> args,
+    OscTerminator terminator,
+  ) {
+    final ext = handler is ExtendedEscapeHandler
+        ? handler as ExtendedEscapeHandler
+        : null;
+    var handled = false;
+    var unknown = false;
+    for (var i = 0; i < args.length; i++) {
+      final arg = args[i];
+      if (arg.isEmpty) continue;
+      final code = baseCode + i;
+      if (code > 12) {
+        unknown = true;
+        continue;
+      }
+      if (arg == '?') {
+        handled = true;
+        handler.queryDynamicColor(code, terminator);
+      } else if (ext != null) {
+        final rgb = TerminalColorScheme.parseX11Color(arg);
+        if (rgb != null) {
+          handled = true;
+          ext.setDynamicColor(code, rgb);
+        } else {
+          unknown = true;
+        }
+      } else {
+        unknown = true;
+      }
+    }
+    return handled && !unknown;
+  }
+
+  bool _handleOscPaletteColor(List<String> args, OscTerminator terminator) {
+    final ext = handler is ExtendedEscapeHandler
+        ? handler as ExtendedEscapeHandler
+        : null;
+    var handled = false;
+    var unknown = false;
+    var count = 0;
+    for (var i = 0; i + 1 < args.length; i += 2) {
+      final index = int.tryParse(args[i]);
+      final spec = args[i + 1];
+      if (spec.isEmpty) continue;
+      if (index == null || index < 0 || index > 255) {
+        if (spec != '?') unknown = true;
+        continue;
+      }
+      if (spec == '?') {
+        handled = true;
+        if (count < _maxOsc4QueriesPerSequence) {
+          count++;
+          handler.queryPaletteColor(index, terminator);
+        }
+      } else if (ext != null) {
+        final rgb = TerminalColorScheme.parseX11Color(spec);
+        if (rgb != null) {
+          handled = true;
+          ext.setPaletteColor(index, rgb);
+        } else {
+          unknown = true;
+        }
+      } else {
+        unknown = true;
+      }
+    }
+    return handled && !unknown;
   }
 
   final _osc = <String>[];

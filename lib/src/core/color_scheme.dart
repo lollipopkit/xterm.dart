@@ -129,8 +129,14 @@ class TerminalColorScheme {
 
     int? scaleHexChannel(String hex, {required bool scaleShort}) {
       if (hex.isEmpty || hex.length > 4) return null;
-      final value = int.tryParse(hex, radix: 16);
-      if (value == null || value < 0) return null;
+      for (var i = 0; i < hex.length; i++) {
+        final cu = hex.codeUnitAt(i);
+        final isDigit = cu >= 0x30 && cu <= 0x39;
+        final isUpper = cu >= 0x41 && cu <= 0x46;
+        final isLower = cu >= 0x61 && cu <= 0x66;
+        if (!isDigit && !isUpper && !isLower) return null;
+      }
+      final value = int.parse(hex, radix: 16);
       return switch (hex.length) {
         1 => scaleShort ? value * 0x11 : value << 4,
         2 => value,

@@ -265,12 +265,6 @@ abstract mixin class EscapeHandler {
   /// `CSI ? 997 ; 2 n` (light).
   void setColorSchemeUpdatesMode(bool enabled) {}
 
-  /// Handles XTSAVE (`CSI ? Pm s`) / save DEC private mode state.
-  void saveDecMode(int mode) {}
-
-  /// Handles XTRESTORE (`CSI ? Pm r`) / restore DEC private mode state.
-  void restoreDecMode(int mode) {}
-
   void setUnknownDecMode(int mode, bool enabled) {}
 
   /// Handles window manipulation resize requests.
@@ -361,6 +355,26 @@ abstract mixin class EscapeHandler {
   /// cursor color. [terminator] matches the sequence's own terminator.
   void queryDynamicColor(int code, OscTerminator terminator) {}
 
+  /// `OSC 4 ; index ; ?`: queries a 256-color palette entry (`0..255`).
+  /// [terminator] matches the sequence's own terminator.
+  void queryPaletteColor(int index, OscTerminator terminator) {}
+
+  void unknownOSC(String code, List<String> args) {}
+}
+
+/// Optional capability interface for handlers that also consume dynamic color
+/// setters/resets (`OSC 4/10/11/12`, `OSC 104/110/111/112`) and DEC mode
+/// snapshots (`XTSAVE` / `XTRESTORE`).
+///
+/// Kept separate from [EscapeHandler] so existing classes using
+/// `implements EscapeHandler` remain source-compatible without modification.
+abstract mixin class ExtendedEscapeHandler {
+  /// Handles XTSAVE (`CSI ? Pm s`) / save DEC private mode state.
+  void saveDecMode(int mode) {}
+
+  /// Handles XTRESTORE (`CSI ? Pm r`) / restore DEC private mode state.
+  void restoreDecMode(int mode) {}
+
   /// `OSC 10 / 11 / 12 ; spec`: sets the default foreground (`10`), background
   /// (`11`), or cursor (`12`) color to a 24-bit `0xRRGGBB` value.
   void setDynamicColor(int code, int rgb) {}
@@ -368,10 +382,6 @@ abstract mixin class EscapeHandler {
   /// `OSC 110 / 111 / 112`: resets the default foreground (`10`), background
   /// (`11`), or cursor (`12`) color override back to the base theme.
   void resetDynamicColor(int code) {}
-
-  /// `OSC 4 ; index ; ?`: queries a 256-color palette entry (`0..255`).
-  /// [terminator] matches the sequence's own terminator.
-  void queryPaletteColor(int index, OscTerminator terminator) {}
 
   /// `OSC 4 ; index ; spec`: sets a 256-color palette entry (`0..255`) to a
   /// 24-bit `0xRRGGBB` value.
@@ -384,6 +394,4 @@ abstract mixin class EscapeHandler {
   /// `OSC 104`: resets all dynamic palette color overrides back to the base
   /// theme.
   void resetAllPaletteColors() {}
-
-  void unknownOSC(String code, List<String> args) {}
 }
