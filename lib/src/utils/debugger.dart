@@ -1,3 +1,4 @@
+import 'package:xterm/src/core/color_scheme.dart';
 import 'package:xterm/src/core/escape/handler.dart';
 import 'package:xterm/src/core/program_status.dart';
 import 'package:xterm/src/core/escape/parser.dart';
@@ -287,6 +288,16 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void sendColorScheme() {
+    onCommand('sendColorScheme');
+  }
+
+  @override
+  void requestMode(int mode, {required bool isPrivate}) {
+    onCommand('requestMode($mode, isPrivate: $isPrivate)');
+  }
+
+  @override
   void setMargins(int i, [int? bottom]) {
     onCommand('setMargins($i, $bottom)');
   }
@@ -491,6 +502,11 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void setColorSchemeUpdatesMode(bool enabled) {
+    onCommand('setColorSchemeUpdatesMode($enabled)');
+  }
+
+  @override
   void setUnknownDecMode(int mode, bool enabled) {
     onCommand('setUnknownDecMode($mode, $enabled)', error: true);
   }
@@ -657,6 +673,16 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   @override
   void queryProgramStatus() {
     onCommand('queryProgramStatus');
+  }
+
+  @override
+  void queryDynamicColor(int code, OscTerminator terminator) {
+    onCommand('queryDynamicColor($code, $terminator)');
+  }
+
+  @override
+  void queryPaletteColor(int index, OscTerminator terminator) {
+    onCommand('queryPaletteColor($index, $terminator)');
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:math' show min;
 
 import 'package:xterm/src/core/color.dart';
+import 'package:xterm/src/core/color_scheme.dart';
 import 'package:xterm/src/core/mouse/mode.dart';
 import 'package:xterm/src/core/escape/handler.dart';
 import 'package:xterm/src/core/program_status.dart';
@@ -564,6 +565,7 @@ class EscapeParser {
       case Ascii.h:
       case Ascii.l:
       case Ascii.n:
+      case Ascii.p:
       case Ascii.J:
       case Ascii.K:
         return _csi.prefix == Ascii.questionMark;
@@ -958,6 +960,11 @@ class EscapeParser {
           return handler.sendCursorPosition();
         }
         return;
+      case 996:
+        if (_csi.prefix == Ascii.questionMark) {
+          return handler.sendColorScheme();
+        }
+        return;
     }
   }
 
@@ -971,11 +978,19 @@ class EscapeParser {
     }
   }
 
-  /// `ESC [ ! p` Soft Terminal Reset (DECSTR)
+  /// `ESC [ ! p` Soft Terminal Reset (DECSTR) and
+  /// `ESC [ [ ? ] Ps $ p` Request Mode (DECRQM).
   void _csiHandleSoftReset() {
-    if (_csi.intermediates.length == 1 &&
+    if (_csi.prefix == null &&
+        _csi.intermediates.length == 1 &&
         _csi.intermediates[0] == Ascii.exclamationMark) {
       handler.softResetTerminal();
+    } else if ((_csi.prefix == null || _csi.prefix == Ascii.questionMark) &&
+        _csi.intermediates.length == 1 &&
+        _csi.intermediates[0] == Ascii.dollarSign &&
+        _csi.params.length <= 1) {
+      final mode = _csi.params.isEmpty ? 0 : _csi.params[0];
+      handler.requestMode(mode, isPrivate: _csi.prefix == Ascii.questionMark);
     } else {
       handler.unknownCSI(_csi.finalByte);
     }
@@ -1457,6 +1472,8 @@ class EscapeParser {
         return;
       case 2004:
         return handler.setBracketedPasteMode(enabled);
+      case 2031:
+        return handler.setColorSchemeUpdatesMode(enabled);
       default:
         return handler.setUnknownDecMode(mode, enabled);
     }
@@ -1469,15 +1486,19 @@ class EscapeParser {
     if (!consumed) {
       return false;
     }
+    // Read before any handler runs: a reply can write to the terminal
+    // synchronously and parse a sequence of its own into this state.
+    final osc = List<String>.of(_osc);
+    final terminator = _oscTerminator;
 
-    if (_osc.isEmpty || (_osc.length == 1 && _osc[0].isEmpty)) {
+    if (osc.isEmpty || (osc.length == 1 && osc[0].isEmpty)) {
       return true;
     }
 
     // Common OSCs
-    if (_osc.length >= 2) {
-      final ps = _osc[0];
-      final pt = _osc.sublist(1).join(';');
+    if (osc.length >= 2) {
+      final ps = osc[0];
+      final pt = osc.sublist(1).join(';');
 
       switch (ps) {
         case '0':
@@ -1492,7 +1513,7 @@ class EscapeParser {
           return true;
       }
 
-      final args = _osc.sublist(1);
+      final args = osc.sublist(1);
       if (ps == ProgramStatusReport.oscCode) {
         if (ProgramStatusReport.isQuery(args)) {
           handler.queryProgramStatus();
@@ -1506,10 +1527,50 @@ class EscapeParser {
         handler.terminalStatus(event);
         return true;
       }
+      // Queries are answered here, from the current scheme. A sequence that
+      // also sets a color goes on to [EscapeHandler.unknownOSC] whole, `?`
+      // items included, as one without a query does; an empty item sets
+      // nothing.
+      if (ps == '10' || ps == '11' || ps == '12') {
+        final baseCode = int.parse(ps);
+        var queried = false;
+        var sets = false;
+        for (var i = 0; i < args.length; i++) {
+          if (args[i] == '?') {
+            // Past 12 are colors this terminal does not have.
+            final code = baseCode + i;
+            if (code > 12) continue;
+            queried = true;
+            handler.queryDynamicColor(code, terminator);
+          } else if (args[i].isNotEmpty) {
+            sets = true;
+          }
+        }
+        if (queried && !sets) return true;
+      }
+      if (ps == '4') {
+        var queried = false;
+        var sets = false;
+        var count = 0;
+        for (var i = 0; i + 1 < args.length; i += 2) {
+          if (args[i + 1] != '?') {
+            if (args[i + 1].isNotEmpty) sets = true;
+            continue;
+          }
+          final index = int.tryParse(args[i]);
+          if (index == null || index < 0 || index > 255) continue;
+          queried = true;
+          if (count < _maxOsc4QueriesPerSequence) {
+            count++;
+            handler.queryPaletteColor(index, terminator);
+          }
+        }
+        if (queried && !sets) return true;
+      }
     }
 
     // Private extensions
-    handler.unknownOSC(_osc[0], _osc.sublist(1));
+    handler.unknownOSC(osc[0], osc.sublist(1));
 
     return true;
   }
@@ -1519,6 +1580,10 @@ class EscapeParser {
   /// The longest OSC kept, in runes. Past this it is discarded up to its
   /// terminator.
   static const maxOscLength = 2 * 1024 * 1024;
+
+  /// Caps replies generated from a single `OSC 4` sequence so repeated
+  /// queries cannot amplify terminal output.
+  static const _maxOsc4QueriesPerSequence = 256;
 
   /// What of a sequence is being dropped as it arrives.
   var _discarding = _Discard.none;
@@ -1587,6 +1652,7 @@ class EscapeParser {
   var _oscInProgress = false;
   final _oscParam = StringBuffer();
   var _oscLength = 0;
+  var _oscTerminator = OscTerminator.st;
 
   bool _consumeOsc() {
     if (!_oscInProgress) {
@@ -1614,8 +1680,12 @@ class EscapeParser {
       }
 
       // OSC terminates with BEL or 8-bit ST.
-      if (char == Ascii.BEL || char == _c1StringTerminator) {
-        _endOsc(complete: true);
+      if (char == Ascii.BEL) {
+        _endOsc(complete: true, terminator: OscTerminator.bel);
+        return true;
+      }
+      if (char == _c1StringTerminator) {
+        _endOsc(complete: true, terminator: OscTerminator.st);
         return true;
       }
 
@@ -1629,7 +1699,7 @@ class EscapeParser {
         }
 
         if (_queue.consume() == Ascii.backslash) {
-          _endOsc(complete: true);
+          _endOsc(complete: true, terminator: OscTerminator.st);
           return true;
         }
 
@@ -1637,7 +1707,7 @@ class EscapeParser {
         // and begins a sequence of its own: the DEC parser's `osc_end` on
         // leaving the string, as xterm.js has it.
         _queue.rollback(2);
-        _endOsc(complete: true);
+        _endOsc(complete: true, terminator: OscTerminator.st);
         return true;
       }
 
@@ -1652,11 +1722,16 @@ class EscapeParser {
     }
   }
 
-  void _endOsc({required bool complete}) {
+  void _endOsc({
+    required bool complete,
+    OscTerminator terminator = OscTerminator.st,
+  }) {
     if (complete) {
       _osc.add(_oscParam.toString());
+      _oscTerminator = terminator;
     } else {
       _osc.clear();
+      _oscTerminator = OscTerminator.st;
     }
     _oscParam.clear();
     _oscInProgress = false;

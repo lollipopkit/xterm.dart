@@ -1,3 +1,4 @@
+import 'package:xterm/src/core/color_scheme.dart';
 import 'package:xterm/src/core/mouse/mode.dart';
 import 'package:xterm/src/core/program_status.dart';
 
@@ -127,6 +128,16 @@ abstract class EscapeHandler {
   /// from [sendCursorPosition], which handles the non-private DSR 6 response.
   void sendExtendedCursorPosition();
 
+  /// Handles DEC private DSR 996 (`CSI ? 996 n`) / color scheme query.
+  ///
+  /// Replies with `CSI ? 997 ; 1 n` (dark) or `CSI ? 997 ; 2 n` (light).
+  void sendColorScheme();
+
+  /// Handles DECRQM (`CSI Ps $ p` or `CSI ? Ps $ p`) / request mode state.
+  ///
+  /// Replies with DECRPM (`CSI Ps ; Pm $ y` or `CSI ? Ps ; Pm $ y`).
+  void requestMode(int mode, {required bool isPrivate});
+
   void setMargins(int i, [int? bottom]);
 
   /// Handles CNL / cursor next line.
@@ -243,6 +254,12 @@ abstract class EscapeHandler {
   /// paste input should be wrapped by the input path, not emitted here.
   void setBracketedPasteMode(bool enabled);
 
+  /// Handles DECSET/DECRST 2031 / color scheme update notifications.
+  ///
+  /// When enabled, dark/light transitions emit `CSI ? 997 ; 1 n` (dark) or
+  /// `CSI ? 997 ; 2 n` (light).
+  void setColorSchemeUpdatesMode(bool enabled);
+
   void setUnknownDecMode(int mode, bool enabled);
 
   /// Handles window manipulation resize requests.
@@ -328,6 +345,14 @@ abstract class EscapeHandler {
 
   /// `OSC 7501 ; ? ST`: whether the terminal reads program status reports.
   void queryProgramStatus();
+
+  /// `OSC 10 / 11 / 12 ; ?`: queries the default foreground, background, or
+  /// cursor color. [terminator] matches the sequence's own terminator.
+  void queryDynamicColor(int code, OscTerminator terminator);
+
+  /// `OSC 4 ; index ; ?`: queries a 256-color palette entry (`0..255`).
+  /// [terminator] matches the sequence's own terminator.
+  void queryPaletteColor(int index, OscTerminator terminator);
 
   void unknownOSC(String code, List<String> args);
 }
