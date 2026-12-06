@@ -135,8 +135,13 @@ void main() {
       check(BMP_COMBINING, 0);
       check(HIGH_COMBINING, 0);
 
-      expect(wrong, isEmpty, reason: 'code points that read back another '
-          "table's width");
+      expect(
+        wrong,
+        isEmpty,
+        reason:
+            'code points that read back another '
+            "table's width",
+      );
     });
 
     test('every range is ascending and disjoint from the next', () {

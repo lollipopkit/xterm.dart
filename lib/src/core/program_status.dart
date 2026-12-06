@@ -446,7 +446,8 @@ class ProgramStatusRecords with Observable {
       TerminalProgressState.error => ProgramState.error,
       _ => ProgramState.working,
     };
-    if (fromProgress != null && (best == null || fromProgress.index < best.index)) {
+    if (fromProgress != null &&
+        (best == null || fromProgress.index < best.index)) {
       best = fromProgress;
     }
     return best;
@@ -505,7 +506,8 @@ class ProgramStatusRecords with Observable {
 
   bool _setProgress(TerminalProgress progress) {
     final next = progress.state == null ? null : progress;
-    if (next?.state == _progress?.state && next?.percent == _progress?.percent) {
+    if (next?.state == _progress?.state &&
+        next?.percent == _progress?.percent) {
       return false;
     }
     _progress = next;
@@ -541,8 +543,7 @@ class ProgramStatusRecords with Observable {
     final before = _records.length;
     _records.removeWhere((_, record) => !record.state.persists);
     var changed = _records.length != before;
-    if (_progress != null &&
-        _progress!.state != TerminalProgressState.error) {
+    if (_progress != null && _progress!.state != TerminalProgressState.error) {
       _progress = null;
       changed = true;
     }

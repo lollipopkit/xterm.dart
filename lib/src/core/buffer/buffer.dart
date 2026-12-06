@@ -897,7 +897,8 @@ class Buffer {
       started = true;
 
       final next = i + 1 < segments.length ? segments[i + 1] : null;
-      final continues = next != null &&
+      final continues =
+          next != null &&
           next.line >= 0 &&
           next.line < height &&
           lines[next.line].isWrapped;

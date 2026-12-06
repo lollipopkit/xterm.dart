@@ -64,68 +64,71 @@ void main() {
       expect(TerminalColorScheme.isDarkRgb(0xFDF6E3), isFalse);
     });
 
-    test('infers brightness from foreground when background is transparent', () {
-      final lightOnImage = TerminalThemes.defaultTheme;
-      final transparentLight = TerminalTheme(
-        cursor: lightOnImage.cursor,
-        selectionCursor: lightOnImage.selectionCursor,
-        selection: lightOnImage.selection,
-        foreground: const Color(0xFF000000),
-        background: Colors.transparent,
-        black: lightOnImage.black,
-        red: lightOnImage.red,
-        green: lightOnImage.green,
-        yellow: lightOnImage.yellow,
-        blue: lightOnImage.blue,
-        magenta: lightOnImage.magenta,
-        cyan: lightOnImage.cyan,
-        white: lightOnImage.white,
-        brightBlack: lightOnImage.brightBlack,
-        brightRed: lightOnImage.brightRed,
-        brightGreen: lightOnImage.brightGreen,
-        brightYellow: lightOnImage.brightYellow,
-        brightBlue: lightOnImage.brightBlue,
-        brightMagenta: lightOnImage.brightMagenta,
-        brightCyan: lightOnImage.brightCyan,
-        brightWhite: lightOnImage.brightWhite,
-        searchHitBackground: lightOnImage.searchHitBackground,
-        searchHitBackgroundCurrent: lightOnImage.searchHitBackgroundCurrent,
-        searchHitForeground: lightOnImage.searchHitForeground,
-      );
-      final scheme = transparentLight.toColorScheme();
-      expect(scheme.isDark, isFalse);
-      expect(scheme.background, 0xFFFFFF);
+    test(
+      'infers brightness from foreground when background is transparent',
+      () {
+        final lightOnImage = TerminalThemes.defaultTheme;
+        final transparentLight = TerminalTheme(
+          cursor: lightOnImage.cursor,
+          selectionCursor: lightOnImage.selectionCursor,
+          selection: lightOnImage.selection,
+          foreground: const Color(0xFF000000),
+          background: Colors.transparent,
+          black: lightOnImage.black,
+          red: lightOnImage.red,
+          green: lightOnImage.green,
+          yellow: lightOnImage.yellow,
+          blue: lightOnImage.blue,
+          magenta: lightOnImage.magenta,
+          cyan: lightOnImage.cyan,
+          white: lightOnImage.white,
+          brightBlack: lightOnImage.brightBlack,
+          brightRed: lightOnImage.brightRed,
+          brightGreen: lightOnImage.brightGreen,
+          brightYellow: lightOnImage.brightYellow,
+          brightBlue: lightOnImage.brightBlue,
+          brightMagenta: lightOnImage.brightMagenta,
+          brightCyan: lightOnImage.brightCyan,
+          brightWhite: lightOnImage.brightWhite,
+          searchHitBackground: lightOnImage.searchHitBackground,
+          searchHitBackgroundCurrent: lightOnImage.searchHitBackgroundCurrent,
+          searchHitForeground: lightOnImage.searchHitForeground,
+        );
+        final scheme = transparentLight.toColorScheme();
+        expect(scheme.isDark, isFalse);
+        expect(scheme.background, 0xFFFFFF);
 
-      final transparentDark = TerminalTheme(
-        cursor: lightOnImage.cursor,
-        selectionCursor: lightOnImage.selectionCursor,
-        selection: lightOnImage.selection,
-        foreground: const Color(0xFFCCCCCC),
-        background: Colors.transparent,
-        black: lightOnImage.black,
-        red: lightOnImage.red,
-        green: lightOnImage.green,
-        yellow: lightOnImage.yellow,
-        blue: lightOnImage.blue,
-        magenta: lightOnImage.magenta,
-        cyan: lightOnImage.cyan,
-        white: lightOnImage.white,
-        brightBlack: lightOnImage.brightBlack,
-        brightRed: lightOnImage.brightRed,
-        brightGreen: lightOnImage.brightGreen,
-        brightYellow: lightOnImage.brightYellow,
-        brightBlue: lightOnImage.brightBlue,
-        brightMagenta: lightOnImage.brightMagenta,
-        brightCyan: lightOnImage.brightCyan,
-        brightWhite: lightOnImage.brightWhite,
-        searchHitBackground: lightOnImage.searchHitBackground,
-        searchHitBackgroundCurrent: lightOnImage.searchHitBackgroundCurrent,
-        searchHitForeground: lightOnImage.searchHitForeground,
-      );
-      final darkScheme = transparentDark.toColorScheme();
-      expect(darkScheme.isDark, isTrue);
-      expect(darkScheme.background, 0x000000);
-    });
+        final transparentDark = TerminalTheme(
+          cursor: lightOnImage.cursor,
+          selectionCursor: lightOnImage.selectionCursor,
+          selection: lightOnImage.selection,
+          foreground: const Color(0xFFCCCCCC),
+          background: Colors.transparent,
+          black: lightOnImage.black,
+          red: lightOnImage.red,
+          green: lightOnImage.green,
+          yellow: lightOnImage.yellow,
+          blue: lightOnImage.blue,
+          magenta: lightOnImage.magenta,
+          cyan: lightOnImage.cyan,
+          white: lightOnImage.white,
+          brightBlack: lightOnImage.brightBlack,
+          brightRed: lightOnImage.brightRed,
+          brightGreen: lightOnImage.brightGreen,
+          brightYellow: lightOnImage.brightYellow,
+          brightBlue: lightOnImage.brightBlue,
+          brightMagenta: lightOnImage.brightMagenta,
+          brightCyan: lightOnImage.brightCyan,
+          brightWhite: lightOnImage.brightWhite,
+          searchHitBackground: lightOnImage.searchHitBackground,
+          searchHitBackgroundCurrent: lightOnImage.searchHitBackgroundCurrent,
+          searchHitForeground: lightOnImage.searchHitForeground,
+        );
+        final darkScheme = transparentDark.toColorScheme();
+        expect(darkScheme.isDark, isTrue);
+        expect(darkScheme.background, 0x000000);
+      },
+    );
   });
 
   group('Terminal color & scheme queries', () {
@@ -145,22 +148,25 @@ void main() {
       ]);
     });
 
-    test('answers chained OSC 10 queries synchronously before DA1 sentinel', () {
-      final outputs = <String>[];
-      final terminal = Terminal(
-        colorScheme: _lightScheme,
-        onOutput: outputs.add,
-      );
+    test(
+      'answers chained OSC 10 queries synchronously before DA1 sentinel',
+      () {
+        final outputs = <String>[];
+        final terminal = Terminal(
+          colorScheme: _lightScheme,
+          onOutput: outputs.add,
+        );
 
-      terminal.write('\x1b]10;?;?;?\x1b\\\x1b[c');
+        terminal.write('\x1b]10;?;?;?\x1b\\\x1b[c');
 
-      expect(outputs, [
-        '\x1b]10;rgb:0000/0000/0000\x1b\\',
-        '\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\',
-        '\x1b]12;rgb:aeae/afaf/adad\x1b\\',
-        '\x1b[?1;2c',
-      ]);
-    });
+        expect(outputs, [
+          '\x1b]10;rgb:0000/0000/0000\x1b\\',
+          '\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\',
+          '\x1b]12;rgb:aeae/afaf/adad\x1b\\',
+          '\x1b[?1;2c',
+        ]);
+      },
+    );
 
     test('answers OSC 4 palette queries for ANSI and 256-color entries', () {
       final outputs = <String>[];
@@ -256,10 +262,7 @@ void main() {
 
       terminal.write('\x1b]11;?\x1b[c');
 
-      expect(outputs, [
-        '\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\',
-        '\x1b[?1;2c',
-      ]);
+      expect(outputs, ['\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\', '\x1b[?1;2c']);
     });
 
     test('answers at most 256 palette entries per OSC 4', () {
@@ -362,7 +365,7 @@ void main() {
       expect(outputs, ['\x1b[?997;1n']);
     });
 
-    test('RIS and DECSTR clear all dynamic color overrides', () {
+    test('RIS clears dynamic color overrides and DECSTR keeps them', () {
       final terminal = Terminal();
       terminal.write('\x1b]10;#112233\x07\x1b]4;5;#445566\x07');
       expect(terminal.dynamicForeground, 0x112233);
@@ -377,9 +380,9 @@ void main() {
       terminal.write('\x1b]11;#abcdef\x07\x1b]4;2;#223344\x07');
       final revBeforeDecstr = terminal.colorRevision;
       terminal.write('\x1b[!p');
-      expect(terminal.dynamicBackground, isNull);
-      expect(terminal.dynamicPalette, isEmpty);
-      expect(terminal.colorRevision, greaterThan(revBeforeDecstr));
+      expect(terminal.dynamicBackground, 0xabcdef);
+      expect(terminal.dynamicPalette[2], 0x223344);
+      expect(terminal.colorRevision, revBeforeDecstr);
     });
 
     test('XTSAVE and XTRESTORE save, restore, and clear on reset', () {
@@ -418,10 +421,29 @@ void main() {
       fresh.write('\x1b[?1002r');
       expect(fresh.mouseMode, MouseMode.upDownScrollDrag);
 
-      // DECSTR clears saved state, so a subsequent restore is a no-op.
+      // DECSTR keeps saved state; RIS clears it.
       terminal.write('\x1b[!p\x1b[?2004;1002r');
+      expect(terminal.bracketedPasteMode, isTrue);
+      expect(terminal.mouseMode, MouseMode.upDownScrollDrag);
+      terminal.write('\x1bc\x1b[?2004;1002r');
       expect(terminal.bracketedPasteMode, isFalse);
       expect(terminal.mouseMode, MouseMode.none);
+    });
+
+    test('XTRESTORE of 1049 does not re-enter the active buffer', () {
+      final terminal = Terminal();
+      terminal.write('\x1b[?1049h\x1b[?1049s');
+      terminal.write('alt\x1b[2;3H');
+      terminal.write('\x1b[?1049r');
+      expect(terminal.isUsingAltBuffer, isTrue);
+      expect(terminal.buffer.lines[0].toString(), startsWith('alt'));
+      expect(terminal.buffer.cursorY, 1);
+      expect(terminal.buffer.cursorX, 2);
+
+      terminal.write('\x1b[?1049l\x1b[3;4H\x1b[?1049s\x1b[?1049r');
+      expect(terminal.isUsingAltBuffer, isFalse);
+      expect(terminal.buffer.cursorY, 2);
+      expect(terminal.buffer.cursorX, 3);
     });
 
     test('TerminalDebugger preserves error flag when merging explanations', () {
@@ -435,15 +457,20 @@ void main() {
     test('EscapeHandler can be extended overriding only selected methods', () {
       final handler = _PartialEscapeHandler();
       final parser = EscapeParser(handler);
-      parser.write('A\x1b]2;hello\x07\x1b[?2004h');
+      parser.write('A\x1b]2;hello\x07\x1b[?2004h\x1b[?2004s\x1b[?2004r');
       expect(handler.titles, ['hello']);
+      expect(handler.unknownCsi, [0x73, 0x72]);
     });
   });
 }
 
 class _PartialEscapeHandler extends EscapeHandler {
   final titles = <String>[];
+  final unknownCsi = <int>[];
 
   @override
   void setTitle(String name) => titles.add(name);
+
+  @override
+  void unknownCSI(int finalByte) => unknownCsi.add(finalByte);
 }

@@ -92,8 +92,7 @@ class TerminalDebugger with Observable {
   }
 }
 
-class _TerminalDebuggerHandler
-    implements EscapeHandler, ExtendedEscapeHandler {
+class _TerminalDebuggerHandler implements EscapeHandler, ExtendedEscapeHandler {
   _TerminalDebuggerHandler(this.onCommand);
 
   final void Function(String explanation, {bool error}) onCommand;

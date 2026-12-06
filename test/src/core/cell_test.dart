@@ -12,14 +12,34 @@ void main() {
     });
 
     test('getHash produces deterministic results', () {
-      final cell1 = CellData(foreground: 1, background: 2, flags: 3, content: 4);
-      final cell2 = CellData(foreground: 1, background: 2, flags: 3, content: 4);
+      final cell1 = CellData(
+        foreground: 1,
+        background: 2,
+        flags: 3,
+        content: 4,
+      );
+      final cell2 = CellData(
+        foreground: 1,
+        background: 2,
+        flags: 3,
+        content: 4,
+      );
       expect(cell1.getHash(), cell2.getHash());
     });
 
     test('different content produces different hash', () {
-      final cell1 = CellData(foreground: 1, background: 2, flags: 3, content: 4);
-      final cell2 = CellData(foreground: 1, background: 2, flags: 3, content: 5);
+      final cell1 = CellData(
+        foreground: 1,
+        background: 2,
+        flags: 3,
+        content: 4,
+      );
+      final cell2 = CellData(
+        foreground: 1,
+        background: 2,
+        flags: 3,
+        content: 5,
+      );
       expect(cell1.getHash(), isNot(cell2.getHash()));
     });
 
@@ -39,7 +59,8 @@ void main() {
   group('CellAttr', () {
     test('constants have distinct bit positions', () {
       // Spot-check no overlap up to overline
-      final all = CellAttr.bold |
+      final all =
+          CellAttr.bold |
           CellAttr.faint |
           CellAttr.italic |
           CellAttr.underline |

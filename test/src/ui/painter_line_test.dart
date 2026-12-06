@@ -250,9 +250,9 @@ class _Painted {
 
   /// Every glyph the line drew, paragraphs and sprites alike, ordered by the
   /// column each sits in.
-  late final List<_Glyph> glyphs =
-      [for (final op in ops) ...op.glyphs(cellWidth)]
-        ..sort((a, b) => a.x.compareTo(b.x));
+  late final List<_Glyph> glyphs = [
+    for (final op in ops) ...op.glyphs(cellWidth),
+  ]..sort((a, b) => a.x.compareTo(b.x));
 
   List<Rect> get rects =>
       ops.whereType<_RectOp>().map((op) => op.rect).toList();

@@ -155,8 +155,8 @@ void main() {
       final terminal = Terminal();
       terminal.write('abcdef');
 
-        final controller = TerminalController(
-          pointerInputs: const PointerInputs({}),
+      final controller = TerminalController(
+        pointerInputs: const PointerInputs({}),
       );
 
       final selectionBase = terminal.buffer.createAnchor(0, 0);
@@ -187,8 +187,8 @@ void main() {
       final terminal = Terminal();
       terminal.write('abcdef');
 
-        final controller = TerminalController(
-          pointerInputs: const PointerInputs({}),
+      final controller = TerminalController(
+        pointerInputs: const PointerInputs({}),
       );
 
       final selectionAnchor = terminal.buffer.createAnchor(1, 0);

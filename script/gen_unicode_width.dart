@@ -48,8 +48,7 @@ Future<void> main(List<String> args) async {
   // properties overlap (the Japanese voiced sound marks are `W` *and* `Mn`),
   // and a mark that occupies a column would push the rest of its line off the
   // grid.
-  final wide = _codePoints(eastAsian, const {'W', 'F'})
-    ..removeAll(combining);
+  final wide = _codePoints(eastAsian, const {'W', 'F'})..removeAll(combining);
 
   // The code points a font is expected to draw in colour without being asked.
   // The renderer needs them because it rasterises a glyph once and tints it

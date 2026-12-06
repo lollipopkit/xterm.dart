@@ -144,12 +144,11 @@ Future<Uint8List> _reference(
         italic: italic,
       );
 
-      final paragraph =
-          (ParagraphBuilder(style.getParagraphStyle())
-                ..pushStyle(style.getTextStyle(textScaler: painter.textScaler))
-                ..addText(text))
-              .build()
-            ..layout(const ParagraphConstraints(width: double.infinity));
+      final paragraph = (ParagraphBuilder(style.getParagraphStyle())
+            ..pushStyle(style.getTextStyle(textScaler: painter.textScaler))
+            ..addText(text))
+          .build()
+        ..layout(const ParagraphConstraints(width: double.infinity));
 
       // Snapped the way the atlas snaps, because that is deliberate: a sprite
       // drawn between two device pixels is resampled rather than copied.

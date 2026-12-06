@@ -1008,11 +1008,12 @@ class EscapeParser {
         handler.unknownCSI(_csi.finalByte);
         return;
       }
-      final modes = List<int>.of(_csi.params);
       if (handler case final ExtendedEscapeHandler ext) {
-        for (final mode in modes) {
+        for (final mode in List<int>.of(_csi.params)) {
           ext.restoreDecMode(mode);
         }
+      } else {
+        handler.unknownCSI(_csi.finalByte);
       }
       return;
     }
@@ -1041,11 +1042,12 @@ class EscapeParser {
         handler.unknownCSI(_csi.finalByte);
         return;
       }
-      final modes = List<int>.of(_csi.params);
       if (handler case final ExtendedEscapeHandler ext) {
-        for (final mode in modes) {
+        for (final mode in List<int>.of(_csi.params)) {
           ext.saveDecMode(mode);
         }
+      } else {
+        handler.unknownCSI(_csi.finalByte);
       }
       return;
     }
@@ -1618,7 +1620,8 @@ class EscapeParser {
       if (arg.isEmpty) continue;
       final code = baseCode + i;
       if (code > 12) {
-        unknown = true;
+        // Past 12 are colors this terminal does not have; skip their queries.
+        if (arg != '?') unknown = true;
         continue;
       }
       if (arg == '?') {

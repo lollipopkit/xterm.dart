@@ -109,7 +109,10 @@ _Result _run(_Profile profile, int cols, int rows) {
   // Count on a throwaway pass, so the counting wrapper's own overhead stays
   // out of the timed pass below.
   final countingRecorder = PictureRecorder();
-  final counting = _CountingCanvas(Canvas(countingRecorder), painter.cellSize.width);
+  final counting = _CountingCanvas(
+    Canvas(countingRecorder),
+    painter.cellSize.width,
+  );
   _paintFrame(painter, terminal, counting, rows);
   countingRecorder.endRecording().dispose();
 

@@ -368,6 +368,8 @@ abstract mixin class EscapeHandler {
 ///
 /// Kept separate from [EscapeHandler] so existing classes using
 /// `implements EscapeHandler` remain source-compatible without modification.
+///
+/// TODO: merge into [EscapeHandler] at the next major release and remove.
 abstract mixin class ExtendedEscapeHandler {
   /// Handles XTSAVE (`CSI ? Pm s`) / save DEC private mode state.
   void saveDecMode(int mode) {}

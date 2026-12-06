@@ -18,7 +18,11 @@ void main() {
       TargetPlatform.linux: 53.0,
     };
     for (final MapEntry(key: platform, value: pixels) in notch.entries) {
-      expect(TerminalScrollLines().add(pixels, perLine(platform)), 3, reason: '$platform');
+      expect(
+        TerminalScrollLines().add(pixels, perLine(platform)),
+        3,
+        reason: '$platform',
+      );
     }
   });
 
@@ -31,7 +35,10 @@ void main() {
 
   test('Windows scrolls the lines the system is set to', () {
     // Five lines per notch: the engine sends 5 * 100 / 3 pixels.
-    expect(TerminalScrollLines().add(5 * 100 / 3, perLine(TargetPlatform.windows)), 5);
+    expect(
+      TerminalScrollLines().add(5 * 100 / 3, perLine(TargetPlatform.windows)),
+      5,
+    );
   });
 
   test('an accelerated wheel scrolls in proportion, the rest kept', () {

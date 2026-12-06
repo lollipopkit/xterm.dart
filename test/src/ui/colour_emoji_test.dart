@@ -33,36 +33,43 @@ const _emoji = '\u{1F600}';
 void main() {
   setUpAll(() async {
     if (!File(_emojiFont).existsSync()) return;
-    await (FontLoader(_family)
-          ..addFont(
-            Future.value(
-              ByteData.sublistView(File(_emojiFont).readAsBytesSync()),
-            ),
-          ))
+    await (FontLoader(_family)..addFont(
+          Future.value(
+            ByteData.sublistView(File(_emojiFont).readAsBytesSync()),
+          ),
+        ))
         .load();
   });
 
-  test('a colour emoji keeps its colours through the painter', () async {
-    final colours = await _coloursOf(_emoji);
+  test(
+    'a colour emoji keeps its colours through the painter',
+    () async {
+      final colours = await _coloursOf(_emoji);
 
-    // Measured at 1113 with the rule in place and 6 with it removed, so the
-    // threshold sits far from both. Six rather than one because tinting still
-    // leaves a few blended values along the antialiased edge; what it does not
-    // leave is a face.
-    expect(
-      colours.length,
-      greaterThan(64),
-      reason: 'the emoji was flattened to ${colours.length} colour(s)',
-    );
-  }, skip: File(_emojiFont).existsSync() ? false : 'no colour font on this host');
+      // Measured at 1113 with the rule in place and 6 with it removed, so the
+      // threshold sits far from both. Six rather than one because tinting still
+      // leaves a few blended values along the antialiased edge; what it does not
+      // leave is a face.
+      expect(
+        colours.length,
+        greaterThan(64),
+        reason: 'the emoji was flattened to ${colours.length} colour(s)',
+      );
+    },
+    skip: File(_emojiFont).existsSync() ? false : 'no colour font on this host',
+  );
 
-  test('a letter in the same font is a single colour, as a control', () async {
-    // Says the count above measures the glyph rather than the antialiasing:
-    // this one is drawn in one colour and comes back as one colour.
-    final colours = await _coloursOf('A');
+  test(
+    'a letter in the same font is a single colour, as a control',
+    () async {
+      // Says the count above measures the glyph rather than the antialiasing:
+      // this one is drawn in one colour and comes back as one colour.
+      final colours = await _coloursOf('A');
 
-    expect(colours.length, lessThanOrEqualTo(1));
-  }, skip: File(_emojiFont).existsSync() ? false : 'no colour font on this host');
+      expect(colours.length, lessThanOrEqualTo(1));
+    },
+    skip: File(_emojiFont).existsSync() ? false : 'no colour font on this host',
+  );
 }
 
 /// The distinct fully opaque colours in a painted cell, which is how many the

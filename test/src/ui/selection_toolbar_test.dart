@@ -24,14 +24,14 @@ void main() {
     _clipboardDelay = Duration.zero;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.hasStrings') {
-        if (_clipboardDelay > Duration.zero) {
-          await Future<void>.delayed(_clipboardDelay);
-        }
-        return <String, bool>{'value': true};
-      }
-      return null;
-    });
+          if (call.method == 'Clipboard.hasStrings') {
+            if (_clipboardDelay > Duration.zero) {
+              await Future<void>.delayed(_clipboardDelay);
+            }
+            return <String, bool>{'value': true};
+          }
+          return null;
+        });
   });
 
   tearDown(() {

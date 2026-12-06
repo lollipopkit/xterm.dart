@@ -227,9 +227,7 @@ Future<_Harness> _pump(WidgetTester tester, String content) async {
 
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: TerminalView(terminal, controller: controller),
-      ),
+      home: Scaffold(body: TerminalView(terminal, controller: controller)),
     ),
   );
   await tester.pump();
@@ -257,7 +255,8 @@ class _Harness {
   Offset offsetOf(int column, int row) {
     final view = tester.getTopLeft(find.byType(TerminalView));
     final size = _cellSize;
-    return view + Offset((column + 0.5) * size.width, (row + 0.5) * size.height);
+    return view +
+        Offset((column + 0.5) * size.width, (row + 0.5) * size.height);
   }
 
   /// Under `flutter test` every glyph is one identical box, so the cell is the
@@ -277,7 +276,10 @@ class _Harness {
     required PointerDeviceKind kind,
     bool settle = true,
   }) async {
-    final gesture = await tester.startGesture(offsetOf(column, row), kind: kind);
+    final gesture = await tester.startGesture(
+      offsetOf(column, row),
+      kind: kind,
+    );
     await gesture.up();
     await tester.pump(
       settle

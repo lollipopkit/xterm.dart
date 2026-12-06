@@ -621,7 +621,11 @@ void main() {
       final chunk = 'A' * (64 * 1024);
 
       parser.write('\x1b]52;c;');
-      for (var sent = 0; sent <= EscapeParser.maxOscLength; sent += chunk.length) {
+      for (
+        var sent = 0;
+        sent <= EscapeParser.maxOscLength;
+        sent += chunk.length
+      ) {
         parser.write(chunk);
       }
       // ST split across writes, then text that must reach the terminal.
@@ -752,26 +756,30 @@ void main() {
         handler.queryDynamicColor(12, OscTerminator.bel),
         handler.queryDynamicColor(11, OscTerminator.st),
       ]);
+      verifyNever(handler.unknownOSC(any, any));
     });
 
-    test('parses OSC 10/11/12 and OSC 4 color setters and forwards invalid specs', () {
-      final handler = MockEscapeHandler();
-      final parser = EscapeParser(handler);
+    test(
+      'parses OSC 10/11/12 and OSC 4 color setters and forwards invalid specs',
+      () {
+        final handler = MockEscapeHandler();
+        final parser = EscapeParser(handler);
 
-      parser.write(
-        '\x1b]11;rgb:1234/5678/9abc\x07'
-        '\x1b]4;0;rgb:00/ff/80\x07'
-        '\x1b]11;not-a-color\x07',
-      );
+        parser.write(
+          '\x1b]11;rgb:1234/5678/9abc\x07'
+          '\x1b]4;0;rgb:00/ff/80\x07'
+          '\x1b]11;not-a-color\x07',
+        );
 
-      verifyInOrder([
-        handler.setDynamicColor(11, 0x12569A),
-        handler.setPaletteColor(0, 0x00FF80),
-        handler.unknownOSC('11', ['not-a-color']),
-      ]);
-      verifyNever(handler.queryDynamicColor(any, any));
-      verifyNever(handler.queryPaletteColor(any, any));
-    });
+        verifyInOrder([
+          handler.setDynamicColor(11, 0x12569A),
+          handler.setPaletteColor(0, 0x00FF80),
+          handler.unknownOSC('11', ['not-a-color']),
+        ]);
+        verifyNever(handler.queryDynamicColor(any, any));
+        verifyNever(handler.queryPaletteColor(any, any));
+      },
+    );
 
     test('handles mixed set and query in the same OSC 10/4 sequence', () {
       final handler = MockEscapeHandler();
@@ -869,19 +877,22 @@ void main() {
       verifyNever(handler.unknownOSC(any, any));
     });
 
-    test('parses multi-pair OSC 4 palette queries and skips invalid entries', () {
-      final handler = MockEscapeHandler();
-      final parser = EscapeParser(handler);
+    test(
+      'parses multi-pair OSC 4 palette queries and skips invalid entries',
+      () {
+        final handler = MockEscapeHandler();
+        final parser = EscapeParser(handler);
 
-      parser.write('\x1b]4;0;?;15;?;256;?;bad;?;232;?\x07');
+        parser.write('\x1b]4;0;?;15;?;256;?;bad;?;232;?\x07');
 
-      verifyInOrder([
-        handler.queryPaletteColor(0, OscTerminator.bel),
-        handler.queryPaletteColor(15, OscTerminator.bel),
-        handler.queryPaletteColor(232, OscTerminator.bel),
-      ]);
-      verifyNever(handler.queryPaletteColor(256, any));
-    });
+        verifyInOrder([
+          handler.queryPaletteColor(0, OscTerminator.bel),
+          handler.queryPaletteColor(15, OscTerminator.bel),
+          handler.queryPaletteColor(232, OscTerminator.bel),
+        ]);
+        verifyNever(handler.queryPaletteColor(256, any));
+      },
+    );
 
     test('parses CSI ? 996 n, DEC Mode 2031, and DECRQM', () {
       final handler = MockEscapeHandler();

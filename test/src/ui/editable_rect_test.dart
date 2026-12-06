@@ -33,7 +33,9 @@ void main() {
       MaterialApp(home: Scaffold(body: wrap(TerminalView(terminal)))),
     );
     await tester.pump();
-    final renders = tester.allRenderObjects.whereType<RenderTerminal>().toList();
+    final renders = tester.allRenderObjects
+        .whereType<RenderTerminal>()
+        .toList();
     expect(renders, isNotEmpty);
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
     return (terminal, renders);

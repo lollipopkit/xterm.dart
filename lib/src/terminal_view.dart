@@ -347,7 +347,7 @@ class TerminalViewState extends State<TerminalView>
       widget.terminal.addInputListener(_handleTerminalInput);
       _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
       _prevMouseMode = widget.terminal.mouseMode;
-    _prevDynamicBackground = widget.terminal.dynamicBackground;
+      _prevDynamicBackground = widget.terminal.dynamicBackground;
       _updateCursorBlink(resetVisible: true);
       // Anchored in the old terminal's buffer, so it means nothing here.
       if (oldWidget.controller == widget.controller) {

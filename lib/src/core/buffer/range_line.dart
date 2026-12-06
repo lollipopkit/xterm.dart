@@ -53,7 +53,7 @@ class BufferRangeLine extends BufferRange {
     );
 
     if (center.isEqual(offset)) return CellOffset(0, 0);
-  
+
     return CellOffset(offset.x - center.x, offset.y - center.y);
   }
 

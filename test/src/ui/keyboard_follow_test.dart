@@ -71,23 +71,24 @@ void main() {
     expect(terminal.viewHeight, lessThan(rows), reason: 'resized at the end');
   });
 
-  testWidgets('a cursor at the bottom stays in sight while the keyboard slides up', (
-    tester,
-  ) async {
-    final height = ValueNotifier(600.0);
-    addTearDown(height.dispose);
-    final (terminal, scroll) = await pumpTerminal(tester, height);
-    terminal.write('line\r\n' * 200);
-    await tester.pump();
-    final state = tester.state<TerminalViewState>(find.byType(TerminalView));
-    final render = state.renderTerminal;
+  testWidgets(
+    'a cursor at the bottom stays in sight while the keyboard slides up',
+    (tester) async {
+      final height = ValueNotifier(600.0);
+      addTearDown(height.dispose);
+      final (terminal, scroll) = await pumpTerminal(tester, height);
+      terminal.write('line\r\n' * 200);
+      await tester.pump();
+      final state = tester.state<TerminalViewState>(find.byType(TerminalView));
+      final render = state.renderTerminal;
 
-    await slide(tester, height, 300, () {
-      final cursorBottom = render.cursorOffset.dy + render.lineHeight;
-      expect(cursorBottom, lessThanOrEqualTo(height.value + 0.001));
-      expect(render.cursorOffset.dy, greaterThanOrEqualTo(-0.001));
-    });
-  });
+      await slide(tester, height, 300, () {
+        final cursorBottom = render.cursorOffset.dy + render.lineHeight;
+        expect(cursorBottom, lessThanOrEqualTo(height.value + 0.001));
+        expect(render.cursorOffset.dy, greaterThanOrEqualTo(-0.001));
+      });
+    },
+  );
 
   testWidgets('the view still follows the output once the keyboard is up', (
     tester,

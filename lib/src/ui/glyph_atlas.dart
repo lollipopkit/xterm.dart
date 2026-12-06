@@ -124,8 +124,8 @@ class GlyphAtlas {
   var _penY = 0.0;
 
   /// The margin around a glyph, in whole device pixels.
-  late final double _margin =
-      (padding * _cellSize.width * _devicePixelRatio).roundToDouble();
+  late final double _margin = (padding * _cellSize.width * _devicePixelRatio)
+      .roundToDouble();
 
   late final double _slotHeight =
       (_cellSize.height * _devicePixelRatio).ceilToDouble() + 2 * _margin;

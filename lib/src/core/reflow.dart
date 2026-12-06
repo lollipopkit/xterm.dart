@@ -37,8 +37,7 @@ class _LineBuilder {
     // rewriting the content from the code point alone would drop.
     final cell = src.createCellData(index);
     cell.content =
-        (cell.content & ~CellContent.widthMask) |
-        (1 << CellContent.widthShift);
+        (cell.content & ~CellContent.widthMask) | (1 << CellContent.widthShift);
     _result.setCellData(_length, cell);
 
     _length++;

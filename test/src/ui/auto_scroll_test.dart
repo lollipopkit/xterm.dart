@@ -133,7 +133,10 @@ class _Harness {
   double get _lineHeight => _viewRect.height / terminal.viewHeight;
 
   Offset offsetOfRow(int row) {
-    return Offset(_viewRect.center.dx, _viewRect.top + (row + 0.5) * _lineHeight);
+    return Offset(
+      _viewRect.center.dx,
+      _viewRect.top + (row + 0.5) * _lineHeight,
+    );
   }
 
   Future<TestGesture> longPressAtRow(int row) async {

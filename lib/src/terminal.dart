@@ -265,17 +265,16 @@ class Terminal
   int? get dynamicCursor => _dynamicCursor;
 
   /// Dynamic 256-color palette overrides (`index -> 0xRRGGBB`) set via `OSC 4`.
-  Map<int, int> get dynamicPalette => Map<int, int>.unmodifiable(_dynamicPalette);
+  Map<int, int> get dynamicPalette =>
+      Map<int, int>.unmodifiable(_dynamicPalette);
 
   /// Monotonically increasing revision bumped whenever any dynamic color
   /// override changes, so renderers can sync without per-frame diffing.
   int get colorRevision => _colorRevision;
 
-  int get _effectiveForeground =>
-      _dynamicForeground ?? _colorScheme.foreground;
+  int get _effectiveForeground => _dynamicForeground ?? _colorScheme.foreground;
 
-  int get _effectiveBackground =>
-      _dynamicBackground ?? _colorScheme.background;
+  int get _effectiveBackground => _dynamicBackground ?? _colorScheme.background;
 
   int get _effectiveCursor => _dynamicCursor ?? _colorScheme.cursor;
 
@@ -759,8 +758,6 @@ class Terminal
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
     _colorSchemeUpdatesMode = false;
-    _clearSavedDecModes();
-    _clearDynamicColors();
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _mainBuffer.softReset();
@@ -864,9 +861,7 @@ class Terminal
 
   @override
   void requestMode(int mode, {required bool isPrivate}) {
-    final status = isPrivate
-        ? _decModeStatus(mode)
-        : _ansiModeStatus(mode);
+    final status = isPrivate ? _decModeStatus(mode) : _ansiModeStatus(mode);
     onOutput?.call(_emitter.modeReport(mode, status, isPrivate: isPrivate));
   }
 
@@ -976,6 +971,9 @@ class Terminal
 
   bool _applyDecBufferMode(int mode, bool enabled) {
     switch (mode) {
+      case 47 || 1047 || 1049 when enabled == isUsingAltBuffer:
+        // xterm only switches buffers when the restored value differs.
+        break;
       case 47:
         enabled ? useAltBuffer() : useMainBuffer();
       case 1047:
@@ -1511,7 +1509,6 @@ class Terminal
     if (_colorSchemeUpdatesMode && wasDark != nowDark) {
       onOutput?.call(_emitter.colorSchemeReport(isDark: nowDark));
     }
-    notifyListeners();
   }
 
   @override
@@ -1541,7 +1538,6 @@ class Terminal
     if (_colorSchemeUpdatesMode && wasDark != nowDark) {
       onOutput?.call(_emitter.colorSchemeReport(isDark: nowDark));
     }
-    notifyListeners();
   }
 
   @override
@@ -1560,14 +1556,12 @@ class Terminal
     if (_dynamicPalette[index] == masked) return;
     _dynamicPalette[index] = masked;
     _colorRevision++;
-    notifyListeners();
   }
 
   @override
   void resetPaletteColor(int index) {
     if (_dynamicPalette.remove(index) == null) return;
     _colorRevision++;
-    notifyListeners();
   }
 
   @override
@@ -1575,7 +1569,6 @@ class Terminal
     if (_dynamicPalette.isEmpty) return;
     _dynamicPalette.clear();
     _colorRevision++;
-    notifyListeners();
   }
 
   @override

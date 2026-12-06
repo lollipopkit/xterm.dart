@@ -146,8 +146,7 @@ class TerminalColorScheme {
       };
     }
 
-    if (trimmed.length > 4 &&
-        trimmed.substring(0, 4).toLowerCase() == 'rgb:') {
+    if (trimmed.length > 4 && trimmed.substring(0, 4).toLowerCase() == 'rgb:') {
       final parts = trimmed.substring(4).split('/');
       if (parts.length != 3) return null;
       final r = scaleHexChannel(parts[0], scaleShort: true);
