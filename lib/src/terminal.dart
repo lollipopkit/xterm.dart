@@ -167,7 +167,17 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   bool _colorSchemeUpdatesMode = false;
 
+  final _savedDecModes = <int, bool>{};
+  MouseMode? _savedMouseMode;
+  MouseReportMode? _savedMouseReportMode;
+
   TerminalColorScheme _colorScheme;
+
+  int? _dynamicForeground;
+  int? _dynamicBackground;
+  int? _dynamicCursor;
+  final _dynamicPalette = <int, int>{};
+  int _colorRevision = 0;
 
   /* State getters */
 
@@ -240,21 +250,49 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   @override
   bool get colorSchemeUpdatesMode => _colorSchemeUpdatesMode;
 
-  /// The color palette and dark/light appearance reported in response to
-  /// `OSC 4 / 10 / 11 / 12` and `CSI ? 996 n` queries.
+  /// The base color palette and dark/light appearance synced from the view.
   TerminalColorScheme get colorScheme => _colorScheme;
+
+  /// Dynamic foreground color override (`0xRRGGBB`) set via `OSC 10`, or `null`.
+  int? get dynamicForeground => _dynamicForeground;
+
+  /// Dynamic background color override (`0xRRGGBB`) set via `OSC 11`, or `null`.
+  int? get dynamicBackground => _dynamicBackground;
+
+  /// Dynamic cursor color override (`0xRRGGBB`) set via `OSC 12`, or `null`.
+  int? get dynamicCursor => _dynamicCursor;
+
+  /// Dynamic 256-color palette overrides (`index -> 0xRRGGBB`) set via `OSC 4`.
+  Map<int, int> get dynamicPalette => Map<int, int>.unmodifiable(_dynamicPalette);
+
+  /// Monotonically increasing revision bumped whenever any dynamic color
+  /// override changes, so renderers can sync without per-frame diffing.
+  int get colorRevision => _colorRevision;
+
+  int get _effectiveForeground =>
+      _dynamicForeground ?? _colorScheme.foreground;
+
+  int get _effectiveBackground =>
+      _dynamicBackground ?? _colorScheme.background;
+
+  int get _effectiveCursor => _dynamicCursor ?? _colorScheme.cursor;
+
+  bool get _effectiveIsDark => _dynamicBackground != null
+      ? TerminalColorScheme.isDarkRgb(_dynamicBackground!)
+      : _colorScheme.isDark;
 
   /// Updates the terminal's reported colors and dark/light appearance.
   ///
-  /// When DEC Mode 2031 ([colorSchemeUpdatesMode]) is enabled and
-  /// [TerminalColorScheme.isDark] changes, immediately emits
-  /// `CSI ? 997 ; 1 n` (dark) or `CSI ? 997 ; 2 n` (light) via [onOutput].
+  /// When DEC Mode 2031 ([colorSchemeUpdatesMode]) is enabled and the effective
+  /// dark/light appearance changes, immediately emits `CSI ? 997 ; 1 n` (dark)
+  /// or `CSI ? 997 ; 2 n` (light) via [onOutput].
   void updateColorScheme(TerminalColorScheme scheme) {
     if (_colorScheme == scheme) return;
-    final wasDark = _colorScheme.isDark;
+    final wasDark = _effectiveIsDark;
     _colorScheme = scheme;
-    if (_colorSchemeUpdatesMode && wasDark != scheme.isDark) {
-      onOutput?.call(_emitter.colorSchemeReport(isDark: scheme.isDark));
+    final nowDark = _effectiveIsDark;
+    if (_colorSchemeUpdatesMode && wasDark != nowDark) {
+      onOutput?.call(_emitter.colorSchemeReport(isDark: nowDark));
     }
   }
 
@@ -669,6 +707,19 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
     _colorSchemeUpdatesMode = false;
+    _savedDecModes.clear();
+    _savedMouseMode = null;
+    _savedMouseReportMode = null;
+    if (_dynamicForeground != null ||
+        _dynamicBackground != null ||
+        _dynamicCursor != null ||
+        _dynamicPalette.isNotEmpty) {
+      _dynamicForeground = null;
+      _dynamicBackground = null;
+      _dynamicCursor = null;
+      _dynamicPalette.clear();
+      _colorRevision++;
+    }
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _tabStops.reset();
@@ -697,6 +748,9 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _altBufferMouseScrollMode = false;
     _bracketedPasteMode = false;
     _colorSchemeUpdatesMode = false;
+    _savedDecModes.clear();
+    _savedMouseMode = null;
+    _savedMouseReportMode = null;
     _precedingCodepoint = 0;
     _cursorStyle.reset();
     _mainBuffer.softReset();
@@ -795,7 +849,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void sendColorScheme() {
-    onOutput?.call(_emitter.colorSchemeReport(isDark: _colorScheme.isDark));
+    onOutput?.call(_emitter.colorSchemeReport(isDark: _effectiveIsDark));
   }
 
   @override
@@ -817,56 +871,132 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     }
   }
 
-  int _decModeStatus(int mode) {
+  bool? _decModeEnabled(int mode) {
     switch (mode) {
       case 1:
-        return _cursorKeysMode ? 1 : 2;
+        return _cursorKeysMode;
       case 2:
-        return _ansiMode ? 1 : 2;
-      case 3: // DECCOLM: accepted, the width never changes.
-      case 1001: // Highlight tracking: accepted as 1000, which reports it.
-        return 4;
+        return _ansiMode;
       case 5:
-        return _reverseDisplayMode ? 1 : 2;
+        return _reverseDisplayMode;
       case 6:
-        return _originMode ? 1 : 2;
+        return _originMode;
       case 7:
-        return _autoWrapMode ? 1 : 2;
+        return _autoWrapMode;
       case 9:
-        return _mouseMode == MouseMode.clickOnly ? 1 : 2;
+        return _mouseMode == MouseMode.clickOnly;
       case 12:
       case 13:
-        return _cursorBlinkMode ? 1 : 2;
+        return _cursorBlinkMode;
       case 25:
-        return _cursorVisibleMode ? 1 : 2;
+        return _cursorVisibleMode;
       case 47:
       case 1047:
       case 1049:
-        return isUsingAltBuffer ? 1 : 2;
+        return isUsingAltBuffer;
       case 66:
-        return _appKeypadMode ? 1 : 2;
+        return _appKeypadMode;
       case 1000:
-        return _mouseMode == MouseMode.upDownScroll ? 1 : 2;
+        return _mouseMode == MouseMode.upDownScroll;
       case 1002:
-        return _mouseMode == MouseMode.upDownScrollDrag ? 1 : 2;
+        return _mouseMode == MouseMode.upDownScrollDrag;
       case 1003:
-        return _mouseMode == MouseMode.upDownScrollMove ? 1 : 2;
+        return _mouseMode == MouseMode.upDownScrollMove;
       case 1004:
-        return _reportFocusMode ? 1 : 2;
+        return _reportFocusMode;
       case 1005:
-        return _mouseReportMode == MouseReportMode.utf ? 1 : 2;
+        return _mouseReportMode == MouseReportMode.utf;
       case 1006:
-        return _mouseReportMode == MouseReportMode.sgr ? 1 : 2;
+        return _mouseReportMode == MouseReportMode.sgr;
       case 1007:
-        return _altBufferMouseScrollMode ? 1 : 2;
+        return _altBufferMouseScrollMode;
       case 1015:
-        return _mouseReportMode == MouseReportMode.urxvt ? 1 : 2;
+        return _mouseReportMode == MouseReportMode.urxvt;
       case 2004:
-        return _bracketedPasteMode ? 1 : 2;
+        return _bracketedPasteMode;
       case 2031:
-        return _colorSchemeUpdatesMode ? 1 : 2;
+        return _colorSchemeUpdatesMode;
       default:
-        return 0;
+        return null;
+    }
+  }
+
+  int _decModeStatus(int mode) {
+    if (mode == 3 || mode == 1001) return 4;
+    final enabled = _decModeEnabled(mode);
+    if (enabled == null) return 0;
+    return enabled ? 1 : 2;
+  }
+
+  void _applyDecMode(int mode, bool enabled) {
+    switch (mode) {
+      case 1:
+        setCursorKeysMode(enabled);
+      case 2:
+        setAnsiMode(enabled);
+      case 5:
+        setReverseDisplayMode(enabled);
+      case 6:
+        setOriginMode(enabled);
+      case 7:
+        setAutoWrapMode(enabled);
+      case 9:
+        setMouseMode(enabled ? MouseMode.clickOnly : MouseMode.none);
+      case 12:
+      case 13:
+        setCursorBlinkMode(enabled);
+      case 25:
+        setCursorVisibleMode(enabled);
+      case 47:
+        if (enabled) {
+          useAltBuffer();
+        } else {
+          useMainBuffer();
+        }
+      case 66:
+        setAppKeypadMode(enabled);
+      case 1000:
+        setMouseMode(enabled ? MouseMode.upDownScroll : MouseMode.none);
+      case 1002:
+        setMouseMode(enabled ? MouseMode.upDownScrollDrag : MouseMode.none);
+      case 1003:
+        setMouseMode(enabled ? MouseMode.upDownScrollMove : MouseMode.none);
+      case 1004:
+        setReportFocusMode(enabled);
+      case 1005:
+        setMouseReportMode(
+          enabled ? MouseReportMode.utf : MouseReportMode.normal,
+        );
+      case 1006:
+        setMouseReportMode(
+          enabled ? MouseReportMode.sgr : MouseReportMode.normal,
+        );
+      case 1007:
+        setAltBufferMouseScrollMode(enabled);
+      case 1015:
+        setMouseReportMode(
+          enabled ? MouseReportMode.urxvt : MouseReportMode.normal,
+        );
+      case 1047:
+        if (enabled) {
+          useAltBuffer();
+        } else {
+          clearAltBuffer();
+          useMainBuffer();
+        }
+      case 1049:
+        if (enabled) {
+          saveCursor();
+          clearAltBuffer();
+          useAltBuffer();
+        } else {
+          useMainBuffer();
+          restoreCursor();
+        }
+      case 2004:
+        setBracketedPasteMode(enabled);
+      case 2031:
+        setColorSchemeUpdatesMode(enabled);
     }
   }
 
@@ -1116,6 +1246,46 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     _colorSchemeUpdatesMode = enabled;
   }
 
+  static bool _isMouseProtocolMode(int mode) =>
+      mode == 9 || mode == 1000 || mode == 1002 || mode == 1003;
+
+  static bool _isMouseReportMode(int mode) =>
+      mode == 1005 || mode == 1006 || mode == 1015;
+
+  @override
+  void saveDecMode(int mode) {
+    if (_isMouseProtocolMode(mode)) {
+      _savedMouseMode = _mouseMode;
+      return;
+    }
+    if (_isMouseReportMode(mode)) {
+      _savedMouseReportMode = _mouseReportMode;
+      return;
+    }
+    final enabled = _decModeEnabled(mode);
+    if (enabled != null) {
+      _savedDecModes[mode] = enabled;
+    }
+  }
+
+  @override
+  void restoreDecMode(int mode) {
+    if (_isMouseProtocolMode(mode)) {
+      final saved = _savedMouseMode;
+      if (saved != null) setMouseMode(saved);
+      return;
+    }
+    if (_isMouseReportMode(mode)) {
+      final saved = _savedMouseReportMode;
+      if (saved != null) setMouseReportMode(saved);
+      return;
+    }
+    final saved = _savedDecModes[mode];
+    if (saved != null) {
+      _applyDecMode(mode, saved);
+    }
+  }
+
   @override
   void setUnknownDecMode(int mode, bool enabled) {
     // no-op
@@ -1289,9 +1459,9 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   @override
   void queryDynamicColor(int code, OscTerminator terminator) {
     final rgb = switch (code) {
-      10 => _colorScheme.foreground,
-      11 => _colorScheme.background,
-      12 => _colorScheme.cursor,
+      10 => _effectiveForeground,
+      11 => _effectiveBackground,
+      12 => _effectiveCursor,
       _ => null,
     };
     if (rgb == null) return;
@@ -1301,12 +1471,98 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   }
 
   @override
+  void setDynamicColor(int code, int rgb) {
+    final masked = rgb & 0xFFFFFF;
+    final wasDark = _effectiveIsDark;
+    var changed = false;
+    switch (code) {
+      case 10:
+        if (_dynamicForeground != masked) {
+          _dynamicForeground = masked;
+          changed = true;
+        }
+      case 11:
+        if (_dynamicBackground != masked) {
+          _dynamicBackground = masked;
+          changed = true;
+        }
+      case 12:
+        if (_dynamicCursor != masked) {
+          _dynamicCursor = masked;
+          changed = true;
+        }
+    }
+    if (!changed) return;
+    _colorRevision++;
+    final nowDark = _effectiveIsDark;
+    if (_colorSchemeUpdatesMode && wasDark != nowDark) {
+      onOutput?.call(_emitter.colorSchemeReport(isDark: nowDark));
+    }
+    notifyListeners();
+  }
+
+  @override
+  void resetDynamicColor(int code) {
+    final wasDark = _effectiveIsDark;
+    var changed = false;
+    switch (code) {
+      case 10:
+        if (_dynamicForeground != null) {
+          _dynamicForeground = null;
+          changed = true;
+        }
+      case 11:
+        if (_dynamicBackground != null) {
+          _dynamicBackground = null;
+          changed = true;
+        }
+      case 12:
+        if (_dynamicCursor != null) {
+          _dynamicCursor = null;
+          changed = true;
+        }
+    }
+    if (!changed) return;
+    _colorRevision++;
+    final nowDark = _effectiveIsDark;
+    if (_colorSchemeUpdatesMode && wasDark != nowDark) {
+      onOutput?.call(_emitter.colorSchemeReport(isDark: nowDark));
+    }
+    notifyListeners();
+  }
+
+  @override
   void queryPaletteColor(int index, OscTerminator terminator) {
-    final rgb = _colorScheme.paletteColor(index);
+    final rgb = _dynamicPalette[index] ?? _colorScheme.paletteColor(index);
     if (rgb == null) return;
     onOutput?.call(
       _emitter.paletteColorReport(index, rgb, terminator: terminator),
     );
+  }
+
+  @override
+  void setPaletteColor(int index, int rgb) {
+    if (index < 0 || index > 255) return;
+    final masked = rgb & 0xFFFFFF;
+    if (_dynamicPalette[index] == masked) return;
+    _dynamicPalette[index] = masked;
+    _colorRevision++;
+    notifyListeners();
+  }
+
+  @override
+  void resetPaletteColor(int index) {
+    if (_dynamicPalette.remove(index) == null) return;
+    _colorRevision++;
+    notifyListeners();
+  }
+
+  @override
+  void resetAllPaletteColors() {
+    if (_dynamicPalette.isEmpty) return;
+    _dynamicPalette.clear();
+    _colorRevision++;
+    notifyListeners();
   }
 
   @override

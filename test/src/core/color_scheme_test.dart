@@ -312,5 +312,107 @@ void main() {
       terminal.updateColorScheme(TerminalColorScheme.defaultDark);
       expect(outputs, isEmpty);
     });
+
+    test('parseX11Color supports rgb:R/G/B and hex formats', () {
+      expect(TerminalColorScheme.parseX11Color('rgb:f/0/a'), 0xFF00AA);
+      expect(TerminalColorScheme.parseX11Color('rgb:12/34/56'), 0x123456);
+      expect(TerminalColorScheme.parseX11Color('rgb:123/456/789'), 0x124578);
+      expect(TerminalColorScheme.parseX11Color('rgb:1234/5678/9abc'), 0x12569A);
+      expect(TerminalColorScheme.parseX11Color('#f0a'), 0xF000A0);
+      expect(TerminalColorScheme.parseX11Color('#123456'), 0x123456);
+      expect(TerminalColorScheme.parseX11Color('#123456789'), 0x124578);
+      expect(TerminalColorScheme.parseX11Color('#123456789abc'), 0x12569A);
+      expect(TerminalColorScheme.parseX11Color('invalid'), isNull);
+      expect(TerminalColorScheme.parseX11Color('rgb:12/34'), isNull);
+    });
+
+    test('OSC 4/10/11/12 setters and OSC 104/110/111/112 resets update queries and Mode 2031', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
+
+      // Enable Mode 2031 and switch background to light via OSC 11.
+      terminal.write('\x1b[?2031h\x1b]11;#ffffff\x07');
+      expect(terminal.dynamicBackground, 0xFFFFFF);
+      expect(outputs, ['\x1b[?997;2n']);
+
+      // Set foreground, cursor, and palette entry 1, then query them back.
+      outputs.clear();
+      terminal.write(
+        '\x1b]10;#112233\x07\x1b]12;rgb:aa/bb/cc\x07\x1b]4;1;#ff0088\x07'
+        '\x1b]10;?;?;?\x07\x1b]4;1;?\x07',
+      );
+      expect(outputs, [
+        '\x1b]10;rgb:1111/2222/3333\x07',
+        '\x1b]11;rgb:ffff/ffff/ffff\x07',
+        '\x1b]12;rgb:aaaa/bbbb/cccc\x07',
+        '\x1b]4;1;rgb:ffff/0000/8888\x07',
+      ]);
+
+      // Reset OSC 11 back to dark base theme -> Mode 2031 emits dark.
+      outputs.clear();
+      terminal.write('\x1b]111\x07\x1b]104;1\x07\x1b]110\x07\x1b]112\x07');
+      expect(terminal.dynamicBackground, isNull);
+      expect(terminal.dynamicForeground, isNull);
+      expect(terminal.dynamicCursor, isNull);
+      expect(terminal.dynamicPalette, isEmpty);
+      expect(outputs, ['\x1b[?997;1n']);
+    });
+
+    test('RIS clears all dynamic color overrides', () {
+      final terminal = Terminal();
+      terminal.write('\x1b]10;#112233\x07\x1b]4;5;#445566\x07');
+      expect(terminal.dynamicForeground, 0x112233);
+      expect(terminal.dynamicPalette[5], 0x445566);
+
+      terminal.write('\x1bc');
+      expect(terminal.dynamicForeground, isNull);
+      expect(terminal.dynamicPalette, isEmpty);
+    });
+
+    test('XTSAVE and XTRESTORE save, restore, and clear on reset', () {
+      final terminal = Terminal();
+      terminal.write('\x1b[?2004h\x1b[?1004h\x1b[?2031h');
+      terminal.write('\x1b[?2004;1004;2031s');
+
+      // Flip all three modes off, then restore them.
+      terminal.write('\x1b[?2004l\x1b[?1004l\x1b[?2031l');
+      expect(terminal.bracketedPasteMode, isFalse);
+      expect(terminal.reportFocusMode, isFalse);
+      expect(terminal.colorSchemeUpdatesMode, isFalse);
+
+      terminal.write('\x1b[?2004;1004;2031r');
+      expect(terminal.bracketedPasteMode, isTrue);
+      expect(terminal.reportFocusMode, isTrue);
+      expect(terminal.colorSchemeUpdatesMode, isTrue);
+
+      // Shared mouse protocol and encoding survive multi-mode save/restore.
+      terminal.write('\x1b[?1002h\x1b[?1006h\x1b[?1002;1000;1006;1015s');
+      terminal.write('\x1b[?1002l\x1b[?1006l');
+      expect(terminal.mouseMode, MouseMode.none);
+      expect(terminal.mouseReportMode, MouseReportMode.normal);
+
+      terminal.write('\x1b[?1002;1000;1006;1015r');
+      expect(terminal.mouseMode, MouseMode.upDownScrollDrag);
+      expect(terminal.mouseReportMode, MouseReportMode.sgr);
+
+      // DECSTR clears saved state, so a subsequent restore is a no-op.
+      terminal.write('\x1b[!p\x1b[?2004;1002r');
+      expect(terminal.bracketedPasteMode, isFalse);
+      expect(terminal.mouseMode, MouseMode.none);
+    });
+
+    test('EscapeHandler can be extended overriding only selected methods', () {
+      final handler = _PartialEscapeHandler();
+      final parser = EscapeParser(handler);
+      parser.write('A\x1b]2;hello\x07\x1b[?2004h');
+      expect(handler.titles, ['hello']);
+    });
   });
+}
+
+class _PartialEscapeHandler extends EscapeHandler {
+  final titles = <String>[];
+
+  @override
+  void setTitle(String name) => titles.add(name);
 }

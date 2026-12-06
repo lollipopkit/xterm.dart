@@ -215,6 +215,7 @@ class TerminalViewState extends State<TerminalView>
     with TickerProviderStateMixin {
   var _prevIsAltBuffer = false;
   var _prevMouseMode = MouseMode.none;
+  int? _prevDynamicBackground;
 
   late FocusNode _focusNode;
 
@@ -323,6 +324,7 @@ class TerminalViewState extends State<TerminalView>
     _selectionAnimation.addListener(_applySelectionAnimation);
     _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
     _prevMouseMode = widget.terminal.mouseMode;
+    _prevDynamicBackground = widget.terminal.dynamicBackground;
     super.initState();
     _updateCursorBlink(scheduleSetState: false);
   }
@@ -345,6 +347,7 @@ class TerminalViewState extends State<TerminalView>
       widget.terminal.addInputListener(_handleTerminalInput);
       _prevIsAltBuffer = widget.terminal.isUsingAltBuffer;
       _prevMouseMode = widget.terminal.mouseMode;
+    _prevDynamicBackground = widget.terminal.dynamicBackground;
       _updateCursorBlink(resetVisible: true);
       // Anchored in the old terminal's buffer, so it means nothing here.
       if (oldWidget.controller == widget.controller) {
@@ -582,10 +585,11 @@ class TerminalViewState extends State<TerminalView>
 
     child = MouseRegion(cursor: widget.mouseCursor, child: child);
 
+    final background = widget.terminal.dynamicBackground != null
+        ? Color(0xFF000000 | widget.terminal.dynamicBackground!)
+        : widget.theme.background;
     child = Container(
-      color: widget.theme.background.withValues(
-        alpha: widget.backgroundOpacity,
-      ),
+      color: background.withValues(alpha: widget.backgroundOpacity),
       padding: widget.padding,
       child: child,
     );
@@ -684,9 +688,13 @@ class TerminalViewState extends State<TerminalView>
 
     final isAltBuffer = widget.terminal.isUsingAltBuffer;
     final mouseMode = widget.terminal.mouseMode;
-    if (_prevIsAltBuffer != isAltBuffer || _prevMouseMode != mouseMode) {
+    final dynamicBackground = widget.terminal.dynamicBackground;
+    if (_prevIsAltBuffer != isAltBuffer ||
+        _prevMouseMode != mouseMode ||
+        _prevDynamicBackground != dynamicBackground) {
       _prevIsAltBuffer = isAltBuffer;
       _prevMouseMode = mouseMode;
+      _prevDynamicBackground = dynamicBackground;
       shouldUpdate = true;
     }
 

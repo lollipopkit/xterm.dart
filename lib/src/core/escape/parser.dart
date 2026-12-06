@@ -566,6 +566,8 @@ class EscapeParser {
       case Ascii.l:
       case Ascii.n:
       case Ascii.p:
+      case Ascii.r:
+      case Ascii.s:
       case Ascii.J:
       case Ascii.K:
         return _csi.prefix == Ascii.questionMark;
@@ -996,10 +998,22 @@ class EscapeParser {
     }
   }
 
-  /// `ESC [ Ps ; Ps r` Set Top and Bottom Margins (DECSTBM)
+  /// `ESC [ Ps ; Ps r` Set Top and Bottom Margins (DECSTBM) and
+  /// `ESC [ ? Pm r` Restore DEC Private Mode Values (XTRESTORE).
   ///
   /// https://terminalguide.namepad.de/seq/csi_sr/
   void _csiHandleSetMargins() {
+    if (_csi.prefix == Ascii.questionMark) {
+      if (_csi.intermediates.isNotEmpty) {
+        handler.unknownCSI(_csi.finalByte);
+        return;
+      }
+      for (final mode in _csi.params) {
+        handler.restoreDecMode(mode);
+      }
+      return;
+    }
+
     var top = 1;
     int? bottom;
 
@@ -1016,8 +1030,19 @@ class EscapeParser {
     handler.setMargins(top - 1, bottom);
   }
 
-  /// `ESC [ s` Save Cursor (SCOSC)
+  /// `ESC [ s` Save Cursor (SCOSC) and
+  /// `ESC [ ? Pm s` Save DEC Private Mode Values (XTSAVE).
   void _csiHandleSaveCursor() {
+    if (_csi.prefix == Ascii.questionMark) {
+      if (_csi.intermediates.isNotEmpty) {
+        handler.unknownCSI(_csi.finalByte);
+        return;
+      }
+      for (final mode in _csi.params) {
+        handler.saveDecMode(mode);
+      }
+      return;
+    }
     handler.saveCursor();
   }
 
@@ -1495,6 +1520,28 @@ class EscapeParser {
       return true;
     }
 
+    final ps0 = osc[0];
+    if (ps0 == '110' || ps0 == '111' || ps0 == '112') {
+      handler.resetDynamicColor(int.parse(ps0) - 100);
+      return true;
+    }
+    if (ps0 == '104') {
+      final resetArgs = osc.sublist(1);
+      if (resetArgs.isEmpty || (resetArgs.length == 1 && resetArgs[0].isEmpty)) {
+        handler.resetAllPaletteColors();
+        return true;
+      }
+      var handled = false;
+      for (final arg in resetArgs) {
+        if (arg.isEmpty) continue;
+        final index = int.tryParse(arg);
+        if (index == null || index < 0 || index > 255) continue;
+        handled = true;
+        handler.resetPaletteColor(index);
+      }
+      if (handled) return true;
+    }
+
     // Common OSCs
     if (osc.length >= 2) {
       final ps = osc[0];
@@ -1527,45 +1574,56 @@ class EscapeParser {
         handler.terminalStatus(event);
         return true;
       }
-      // Queries are answered here, from the current scheme. A sequence that
-      // also sets a color goes on to [EscapeHandler.unknownOSC] whole, `?`
-      // items included, as one without a query does; an empty item sets
-      // nothing.
       if (ps == '10' || ps == '11' || ps == '12') {
         final baseCode = int.parse(ps);
-        var queried = false;
-        var sets = false;
+        var handled = false;
+        var unknown = false;
         for (var i = 0; i < args.length; i++) {
-          if (args[i] == '?') {
-            // Past 12 are colors this terminal does not have.
-            final code = baseCode + i;
-            if (code > 12) continue;
-            queried = true;
-            handler.queryDynamicColor(code, terminator);
-          } else if (args[i].isNotEmpty) {
-            sets = true;
-          }
-        }
-        if (queried && !sets) return true;
-      }
-      if (ps == '4') {
-        var queried = false;
-        var sets = false;
-        var count = 0;
-        for (var i = 0; i + 1 < args.length; i += 2) {
-          if (args[i + 1] != '?') {
-            if (args[i + 1].isNotEmpty) sets = true;
+          final arg = args[i];
+          if (arg.isEmpty) continue;
+          final code = baseCode + i;
+          if (code > 12) {
+            unknown = true;
             continue;
           }
-          final index = int.tryParse(args[i]);
-          if (index == null || index < 0 || index > 255) continue;
-          queried = true;
-          if (count < _maxOsc4QueriesPerSequence) {
-            count++;
-            handler.queryPaletteColor(index, terminator);
+          if (arg == '?') {
+            handled = true;
+            handler.queryDynamicColor(code, terminator);
+          } else if (TerminalColorScheme.parseX11Color(arg) case final rgb?) {
+            handled = true;
+            handler.setDynamicColor(code, rgb);
+          } else {
+            unknown = true;
           }
         }
-        if (queried && !sets) return true;
+        if (handled && !unknown) return true;
+      }
+      if (ps == '4') {
+        var handled = false;
+        var unknown = false;
+        var count = 0;
+        for (var i = 0; i + 1 < args.length; i += 2) {
+          final index = int.tryParse(args[i]);
+          final spec = args[i + 1];
+          if (spec.isEmpty) continue;
+          if (index == null || index < 0 || index > 255) {
+            if (spec != '?') unknown = true;
+            continue;
+          }
+          if (spec == '?') {
+            handled = true;
+            if (count < _maxOsc4QueriesPerSequence) {
+              count++;
+              handler.queryPaletteColor(index, terminator);
+            }
+          } else if (TerminalColorScheme.parseX11Color(spec) case final rgb?) {
+            handled = true;
+            handler.setPaletteColor(index, rgb);
+          } else {
+            unknown = true;
+          }
+        }
+        if (handled && !unknown) return true;
       }
     }
 

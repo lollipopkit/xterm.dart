@@ -1,6 +1,7 @@
 ## [4.1.0] - 2026-12-06
 * Publish fork as `xterm_plus` (`package:xterm_plus/xterm_plus.dart`).
-* Support `OSC 4/10/11/12` color queries, `CSI ? 996 n`, `DEC Mode 2031`, and `DECRQM`.
+* Support `OSC 4/10/11/12` color queries & setters, `OSC 104/110/111/112` color resets, `CSI ? 996 n`, `DEC Mode 2031`, `DECRQM`, and `XTSAVE`/`XTRESTORE` (`CSI ? Pm s / r`).
+* Make `EscapeHandler` a mixin class with default no-op implementations for additive compatibility.
 * Add speculative prediction overlay, IME commit diffing, program status protocol (`OSC 7501` / `OSC 9;4` / `OSC 133`), and mobile/desktop rendering and scrollback improvements.
 * Update for Flutter 3.47+ and `material_ui`.
 

@@ -52,10 +52,25 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
        );
 
   Terminal _terminal;
+  int _appliedColorRevision = -1;
+
+  void _syncDynamicColors() {
+    final rev = _terminal.colorRevision;
+    if (_appliedColorRevision == rev) return;
+    _appliedColorRevision = rev;
+    _painter.setDynamicColors(
+      foreground: _terminal.dynamicForeground,
+      background: _terminal.dynamicBackground,
+      cursor: _terminal.dynamicCursor,
+      palette: _terminal.dynamicPalette,
+    );
+  }
+
   set terminal(Terminal terminal) {
     if (_terminal == terminal) return;
     if (attached) _terminal.removeListener(_onTerminalChange);
     _terminal = terminal;
+    _appliedColorRevision = -1;
     if (attached) _terminal.addListener(_onTerminalChange);
     _resizeTerminalIfNeeded();
     markNeedsLayout();
@@ -766,6 +781,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   void _paint(PaintingContext context, Offset offset) {
+    _syncDynamicColors();
     final canvas = context.canvas;
 
     final lines = _terminal.buffer.lines;
@@ -945,7 +961,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     final style = _painter.textStyle.toTextStyle(
       color: _painter.resolveForegroundColor(_terminal.cursor.foreground),
-      backgroundColor: _painter.theme.background,
+      backgroundColor: _painter.effectiveBackground,
       underline: true,
     );
 

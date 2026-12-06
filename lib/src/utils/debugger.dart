@@ -507,6 +507,16 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void saveDecMode(int mode) {
+    onCommand('saveDecMode($mode)');
+  }
+
+  @override
+  void restoreDecMode(int mode) {
+    onCommand('restoreDecMode($mode)');
+  }
+
+  @override
   void setUnknownDecMode(int mode, bool enabled) {
     onCommand('setUnknownDecMode($mode, $enabled)', error: true);
   }
@@ -681,8 +691,33 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void setDynamicColor(int code, int rgb) {
+    onCommand('setDynamicColor($code, 0x${rgb.toRadixString(16)})');
+  }
+
+  @override
+  void resetDynamicColor(int code) {
+    onCommand('resetDynamicColor($code)');
+  }
+
+  @override
   void queryPaletteColor(int index, OscTerminator terminator) {
     onCommand('queryPaletteColor($index, $terminator)');
+  }
+
+  @override
+  void setPaletteColor(int index, int rgb) {
+    onCommand('setPaletteColor($index, 0x${rgb.toRadixString(16)})');
+  }
+
+  @override
+  void resetPaletteColor(int index) {
+    onCommand('resetPaletteColor($index)');
+  }
+
+  @override
+  void resetAllPaletteColors() {
+    onCommand('resetAllPaletteColors');
   }
 
   @override

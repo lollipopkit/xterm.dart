@@ -751,32 +751,74 @@ void main() {
       ]);
     });
 
-    test('forwards non-query OSC 10/11/12 and OSC 4 to unknownOSC', () {
+    test('parses OSC 10/11/12 and OSC 4 color setters and forwards invalid specs', () {
       final handler = MockEscapeHandler();
       final parser = EscapeParser(handler);
 
-      parser.write('\x1b]11;rgb:0000/0000/0000\x07\x1b]4;0;rgb:00/00/00\x07');
+      parser.write(
+        '\x1b]11;rgb:1234/5678/9abc\x07'
+        '\x1b]4;0;rgb:00/ff/80\x07'
+        '\x1b]11;not-a-color\x07',
+      );
 
       verifyInOrder([
-        handler.unknownOSC('11', ['rgb:0000/0000/0000']),
-        handler.unknownOSC('4', ['0', 'rgb:00/00/00']),
+        handler.setDynamicColor(11, 0x12569A),
+        handler.setPaletteColor(0, 0x00FF80),
+        handler.unknownOSC('11', ['not-a-color']),
       ]);
       verifyNever(handler.queryDynamicColor(any, any));
       verifyNever(handler.queryPaletteColor(any, any));
     });
 
-    test('answers the queries of an OSC that also sets, and forwards it', () {
+    test('handles mixed set and query in the same OSC 10/4 sequence', () {
       final handler = MockEscapeHandler();
       final parser = EscapeParser(handler);
 
-      parser.write('\x1b]10;rgb:00/00/00;?\x07\x1b]4;1;#ff0000;2;?\x07');
+      parser.write('\x1b]10;rgb:00/11/22;?\x07\x1b]4;1;#ff0000;2;?\x07');
 
       verifyInOrder([
+        handler.setDynamicColor(10, 0x001122),
         handler.queryDynamicColor(11, OscTerminator.bel),
-        handler.unknownOSC('10', ['rgb:00/00/00', '?']),
+        handler.setPaletteColor(1, 0xFF0000),
         handler.queryPaletteColor(2, OscTerminator.bel),
-        handler.unknownOSC('4', ['1', '#ff0000', '2', '?']),
       ]);
+      verifyNever(handler.unknownOSC(any, any));
+    });
+
+    test('parses OSC 104 and OSC 110/111/112 color resets', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write(
+        '\x1b]104\x07\x1b]104;1;15\x1b\\'
+        '\x1b]110\x07\x1b]111\x1b\\\x1b]112\x07',
+      );
+
+      verifyInOrder([
+        handler.resetAllPaletteColors(),
+        handler.resetPaletteColor(1),
+        handler.resetPaletteColor(15),
+        handler.resetDynamicColor(10),
+        handler.resetDynamicColor(11),
+        handler.resetDynamicColor(12),
+      ]);
+      verifyNever(handler.unknownOSC(any, any));
+    });
+
+    test('parses XTSAVE (CSI ? Pm s) and XTRESTORE (CSI ? Pm r)', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b[?1000;2004;2031s\x1b[?2004;1000r');
+
+      verifyInOrder([
+        handler.saveDecMode(1000),
+        handler.saveDecMode(2004),
+        handler.saveDecMode(2031),
+        handler.restoreDecMode(2004),
+        handler.restoreDecMode(1000),
+      ]);
+      verifyNoMoreInteractions(handler);
     });
 
     test('forwards a set past color 12 alongside the query', () {
@@ -807,7 +849,7 @@ void main() {
         handler.queryDynamicColor(10, OscTerminator.st),
         handler.unknownOSC('5', ['x']),
         handler.queryDynamicColor(11, OscTerminator.st),
-        handler.unknownOSC('10', ['?', '?', 'rgb:00/00/00']),
+        handler.setDynamicColor(12, 0x000000),
       ]);
     });
 
