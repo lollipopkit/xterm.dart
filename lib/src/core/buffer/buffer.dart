@@ -694,11 +694,13 @@ class Buffer {
   }
 
   /// The index in [lines] of the screen's first row once [resize] has made
-  /// the screen [newHeight] rows, [newHeight] fewer than now: a shorter screen
-  /// gives up the rows below the cursor first, and its top rows only when the
-  /// cursor would not fit otherwise.
-  int screenTopAfterShrink(int newHeight) =>
-      scrollBack + max(0, _cursorY + 1 - newHeight);
+  /// the screen [newHeight] rows. A shorter screen gives up the rows below the
+  /// cursor first, and its top rows only when the cursor would not fit
+  /// otherwise; a taller one takes back rows from the scrollback, and adds
+  /// empty ones below once there are none left.
+  int screenTopAfterResize(int newHeight) => newHeight < viewHeight
+      ? scrollBack + max(0, _cursorY + 1 - newHeight)
+      : max(0, lines.length - newHeight);
 
   void resize(int oldWidth, int oldHeight, int newWidth, int newHeight) {
     final requiredMaxLength = max(maxLines + newHeight, newHeight);

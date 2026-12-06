@@ -4,32 +4,36 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 Future<(Terminal, ScrollController, RenderTerminal)> _pumpTerminal(
   WidgetTester tester, {
   required ValueNotifier<double> height,
   bool autoResize = true,
   TerminalStyle textStyle = const TerminalStyle(),
+  EdgeInsets padding = EdgeInsets.zero,
 }) async {
   final terminal = Terminal(maxLines: 1000);
   final scroll = ScrollController();
   addTearDown(scroll.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      home: Align(
-        alignment: Alignment.topCenter,
-        child: ValueListenableBuilder(
-          valueListenable: height,
-          builder: (_, h, _) => SizedBox(
-            width: 400,
-            height: h,
-            child: TerminalView(
-              terminal,
-              scrollController: scroll,
-              autoResize: autoResize,
-              textStyle: textStyle,
+      home: MediaQuery(
+        data: MediaQueryData(padding: padding),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ValueListenableBuilder(
+            valueListenable: height,
+            builder: (_, h, _) => SizedBox(
+              width: 400,
+              height: h,
+              child: TerminalView(
+                terminal,
+                scrollController: scroll,
+                autoResize: autoResize,
+                textStyle: textStyle,
+              ),
             ),
           ),
         ),
@@ -45,6 +49,7 @@ Future<(Terminal, ScrollController, RenderTerminal)> _pumpTerminal(
 /// [RenderTerminal.paint].
 class _RecordingCanvas implements Canvas {
   final drawYs = <double>[];
+  final clipRects = <Rect>[];
 
   @override
   void drawParagraph(ui.Paragraph paragraph, Offset offset) {
@@ -83,13 +88,305 @@ class _RecordingCanvas implements Canvas {
     Rect rect, {
     ui.ClipOp clipOp = ui.ClipOp.intersect,
     bool doAntiAlias = true,
-  }) {}
+  }) {
+    clipRects.add(rect);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
+/// The cursor's row in the view, in rows from its top, for each frame of an
+/// animated height change from [from] to [to] rows, then while it settles.
+/// Both heights leave 0.4 of a row over.
+Future<
+  ({
+    List<double> animating,
+    List<double> settling,
+    List<double> extents,
+    List<double> pixels,
+  })
+>
+_resizeFrames(
+  WidgetTester tester, {
+  required int from,
+  required int to,
+  required bool promptAtTop,
+}) async {
+  final height = ValueNotifier(400.0);
+  addTearDown(height.dispose);
+  final (terminal, scroll, render) = await _pumpTerminal(
+    tester,
+    height: height,
+  );
+  final cell = render.lineHeight;
+  double rowsTall(double rows) => rows * cell + cell * 0.4;
+  height.value = rowsTall(from.toDouble());
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  terminal.write('history line\r\n' * 80);
+  if (promptAtTop) terminal.write('\x1b[2J\x1b[H');
+  terminal.write('/ # ');
+  await tester.pump();
+
+  double row() => render.cursorOffset.dy / cell;
+  final animating = [row()];
+  final extents = [scroll.position.maxScrollExtent];
+  final pixels = [scroll.position.pixels];
+  for (var step = 1; step <= 8; step++) {
+    height.value = rowsTall(from + (to - from) * step / 8);
+    await tester.pump(const Duration(milliseconds: 16));
+    animating.add(row());
+    extents.add(scroll.position.maxScrollExtent);
+    pixels.add(scroll.position.pixels);
+  }
+  final settling = <double>[];
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    settling.add(row());
+    extents.add(scroll.position.maxScrollExtent);
+    pixels.add(scroll.position.pixels);
+  }
+  expect(terminal.viewHeight, to);
+  return (
+    animating: animating,
+    settling: settling,
+    extents: extents,
+    pixels: pixels,
+  );
+}
+
 void main() {
+  for (final promptAtTop in [false, true]) {
+    testWidgets(
+      'a taller view follows the screen while it grows, promptAtTop: '
+      '$promptAtTop',
+      (tester) async {
+        final frames = await _resizeFrames(
+          tester,
+          from: 20,
+          to: 30,
+          promptAtTop: promptAtTop,
+        );
+        final rows = [...frames.animating, ...frames.settling];
+        for (final row in rows) {
+          expect(row, closeTo(row.roundToDouble(), 0.001), reason: '$rows');
+        }
+        for (var i = 1; i < rows.length; i++) {
+          // 1.25 rows a frame, whole rows at a time.
+          expect(
+            rows[i] - rows[i - 1],
+            inInclusiveRange(0, 2),
+            reason: '$rows',
+          );
+        }
+        for (var i = 0; i < frames.extents.length; i++) {
+          expect(
+            frames.pixels[i],
+            closeTo(frames.extents[i], 0.001),
+            reason: 'ghost scroll extent on frame $i',
+          );
+        }
+        expect(frames.animating.last, promptAtTop ? 10 : 29);
+        expect(
+          frames.settling.toSet(),
+          {frames.animating.last},
+          reason: '$rows',
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'growing past available scrollback leaves zero maxScrollExtent',
+    (tester) async {
+      final height = ValueNotifier(400.0);
+      addTearDown(height.dispose);
+      final (terminal, scroll, render) = await _pumpTerminal(
+        tester,
+        height: height,
+      );
+      final cell = render.lineHeight;
+      height.value = 20 * cell + cell * 0.4;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // 25 lines total -> 5 lines of scrollback at 20 rows.
+      terminal.write('line\r\n' * 24);
+      terminal.write('/ # ');
+      await tester.pump();
+      expect(terminal.buffer.scrollBack, 5);
+
+      // Grow to 30 rows (> 25 lines): all lines fit immediately, no ghost extent.
+      height.value = 30 * cell + cell * 0.4;
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
+      expect(scroll.position.pixels, closeTo(0.0, 0.001));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(terminal.viewHeight, 30);
+      expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
+      expect(scroll.position.pixels, closeTo(0.0, 0.001));
+    },
+  );
+
+  testWidgets(
+    'scrolling up during grow stays detached from the bottom',
+    (tester) async {
+      final height = ValueNotifier(400.0);
+      addTearDown(height.dispose);
+      final (terminal, scroll, render) = await _pumpTerminal(
+        tester,
+        height: height,
+      );
+      final cell = render.lineHeight;
+      height.value = 20 * cell + cell * 0.4;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      terminal.write('history line\r\n' * 80);
+      await tester.pump();
+      final initialExtent = scroll.position.maxScrollExtent;
+
+      // Scroll up 3 rows above bottom before growing.
+      scroll.jumpTo(initialExtent - 3 * cell);
+      await tester.pump();
+
+      // Grow by 10 rows: buffer now fits closer to top, clamped to new bottom,
+      // and scrolling up by 1 row must not snap to bottom.
+      height.value = 30 * cell + cell * 0.4;
+      await tester.pump(const Duration(milliseconds: 16));
+      final grownExtent = scroll.position.maxScrollExtent;
+      expect(grownExtent, lessThan(initialExtent));
+      scroll.jumpTo(grownExtent - cell);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
+    },
+  );
+
+  testWidgets(
+    'viewport shorter than one row keeps following the bottom',
+    (tester) async {
+      final height = ValueNotifier(400.0);
+      addTearDown(height.dispose);
+      final (terminal, scroll, render) = await _pumpTerminal(
+        tester,
+        height: height,
+      );
+      final cell = render.lineHeight;
+      terminal.write('line\r\n' * 60);
+      await tester.pump();
+
+      height.value = cell * 0.5;
+      await tester.pump(const Duration(milliseconds: 16));
+
+      expect(
+        scroll.position.pixels,
+        closeTo(scroll.position.maxScrollExtent, 0.001),
+      );
+      expect(
+        render.cursorOffset.dy + cell,
+        closeTo(height.value, 0.001),
+      );
+    },
+  );
+
+  testWidgets(
+    'non-zero padding excludes the bottom-edge row and clips fractional scroll',
+    (tester) async {
+      const padding = EdgeInsets.only(top: 24, bottom: 32);
+      final height = ValueNotifier(400.0);
+      addTearDown(height.dispose);
+      final (terminal, scroll, render) = await _pumpTerminal(
+        tester,
+        height: height,
+        padding: padding,
+      );
+      final cell = render.lineHeight;
+      const rows = 10;
+      height.value = rows * cell + padding.vertical;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(terminal.viewHeight, rows);
+
+      for (var i = 0; i < 30; i++) {
+        terminal.write('\x1b[41mline $i\x1b[0m\r\n');
+      }
+      await tester.pump();
+
+      // Scroll up 5 exact rows so there are lines both above and below the
+      // viewport, aligned on row boundaries.
+      scroll.jumpTo((terminal.buffer.scrollBack - 5) * cell);
+      await tester.pump();
+
+      final alignedCanvas = _RecordingCanvas();
+      render.paint(
+        _TestPaintingContext(alignedCanvas, Offset.zero & render.size),
+        Offset.zero,
+      );
+      final viewportTop = padding.top;
+      final viewportBottom = padding.top + rows * cell;
+      expect(
+        alignedCanvas.drawYs.where((y) => y < viewportTop - 0.001),
+        isEmpty,
+        reason: 'row above top padding was painted',
+      );
+      expect(
+        alignedCanvas.drawYs.where((y) => y >= viewportBottom - 0.001),
+        isEmpty,
+        reason: 'row starting at exclusive bottom edge was painted in padding',
+      );
+      expect(
+        alignedCanvas.clipRects.first,
+        Rect.fromLTWH(0, viewportTop, render.size.width, rows * cell),
+      );
+
+      // Scroll to a fractional offset: paint must still clip to padded bounds.
+      scroll.jumpTo(scroll.position.pixels - cell * 0.25);
+      await tester.pump();
+
+      final fractionalCanvas = _RecordingCanvas();
+      render.paint(
+        _TestPaintingContext(fractionalCanvas, Offset.zero & render.size),
+        Offset.zero,
+      );
+      expect(
+        fractionalCanvas.clipRects.first,
+        Rect.fromLTWH(0, viewportTop, render.size.width, rows * cell),
+      );
+    },
+  );
+
+  testWidgets(
+    'a shorter view keeps the screen flush at top with the cursor on its '
+    'last row',
+    (tester) async {
+      final frames = await _resizeFrames(
+        tester,
+        from: 30,
+        to: 20,
+        promptAtTop: false,
+      );
+      final rows = [...frames.animating, ...frames.settling];
+      for (final row in rows) {
+        expect(row, closeTo(row.roundToDouble(), 0.001), reason: '$rows');
+      }
+      expect(
+        frames.settling.toSet(),
+        {frames.animating.last},
+        reason: '$rows',
+      );
+      expect(frames.animating.last, 19);
+    },
+  );
+
   testWidgets(
     'non-multiple viewport height keeps screen row 0 flush at top with scrollback',
     (tester) async {

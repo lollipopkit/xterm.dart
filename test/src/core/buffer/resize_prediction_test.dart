@@ -8,7 +8,7 @@ void main() {
         final terminal = Terminal()..resize(80, 24);
         terminal.write('x\r\n' * (24 + scrolled - 1));
         terminal.setCursor(0, cursorRow);
-        final predicted = terminal.buffer.screenTopAfterShrink(10);
+        final predicted = terminal.buffer.screenTopAfterResize(10);
         terminal.resize(80, 10);
         expect(
           terminal.buffer.scrollBack,
@@ -16,6 +16,20 @@ void main() {
           reason: 'cursor row $cursorRow, $scrolled lines scrolled off',
         );
       }
+    }
+  });
+
+  test('the screen top a growth is predicted at is where resize puts it', () {
+    for (final scrolled in [0, 3, 30]) {
+      final terminal = Terminal()..resize(80, 10);
+      terminal.write('x\r\n' * (10 + scrolled - 1));
+      final predicted = terminal.buffer.screenTopAfterResize(24);
+      terminal.resize(80, 24);
+      expect(
+        terminal.buffer.scrollBack,
+        predicted,
+        reason: '$scrolled lines scrolled off',
+      );
     }
   });
 }
