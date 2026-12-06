@@ -985,7 +985,8 @@ class EscapeParser {
         _csi.intermediates.length == 1 &&
         _csi.intermediates[0] == Ascii.exclamationMark) {
       handler.softResetTerminal();
-    } else if (_csi.intermediates.length == 1 &&
+    } else if ((_csi.prefix == null || _csi.prefix == Ascii.questionMark) &&
+        _csi.intermediates.length == 1 &&
         _csi.intermediates[0] == Ascii.dollarSign &&
         _csi.params.length <= 1) {
       final mode = _csi.params.isEmpty ? 0 : _csi.params[0];
@@ -1522,33 +1523,44 @@ class EscapeParser {
         handler.terminalStatus(event);
         return true;
       }
+      // Queries are answered here, from the current scheme. A sequence that
+      // also sets a color goes on to [EscapeHandler.unknownOSC] whole, `?`
+      // items included, as one without a query does; an empty item sets
+      // nothing.
       if (ps == '10' || ps == '11' || ps == '12') {
         final baseCode = int.parse(ps);
-        var handled = false;
+        var queried = false;
+        var sets = false;
         for (var i = 0; i < args.length; i++) {
           final code = baseCode + i;
           if (code > 12) break;
           if (args[i] == '?') {
-            handled = true;
+            queried = true;
             handler.queryDynamicColor(code, _oscTerminator);
+          } else if (args[i].isNotEmpty) {
+            sets = true;
           }
         }
-        if (handled) return true;
+        if (queried && !sets) return true;
       }
       if (ps == '4') {
-        var handled = false;
+        var queried = false;
+        var sets = false;
         var count = 0;
         for (var i = 0; i + 1 < args.length; i += 2) {
-          if (args[i + 1] != '?') continue;
+          if (args[i + 1] != '?') {
+            if (args[i + 1].isNotEmpty) sets = true;
+            continue;
+          }
           final index = int.tryParse(args[i]);
           if (index == null || index < 0 || index > 255) continue;
-          handled = true;
+          queried = true;
           if (count < _maxOsc4QueriesPerSequence) {
             count++;
             handler.queryPaletteColor(index, _oscTerminator);
           }
         }
-        if (handled) return true;
+        if (queried && !sets) return true;
       }
     }
 

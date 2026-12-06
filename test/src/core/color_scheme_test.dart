@@ -205,6 +205,71 @@ void main() {
       ]);
     });
 
+    test('answers DECRQM for every DEC mode it sets', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
+
+      terminal.write('\x1b[?9h\x1b[?13l');
+      terminal.write('\x1b[?3\$p\x1b[?9\$p\x1b[?13\$p\x1b[?1001\$p');
+      terminal.write('\x1b[?1001h\x1b[?1001\$p\x1b[?1000\$p');
+
+      expect(outputs, [
+        '\x1b[?3;4\$y',
+        '\x1b[?9;1\$y',
+        '\x1b[?13;2\$y',
+        '\x1b[?1001;4\$y',
+        '\x1b[?1001;4\$y',
+        '\x1b[?1000;1\$y',
+      ]);
+    });
+
+    test('answers DECRQM without a mode and ignores more than one', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
+
+      terminal.write('\x1b[\$p\x1b[?1;2\$p\x1b[>4\$p');
+
+      expect(outputs, ['\x1b[0;0\$y']);
+    });
+
+    test('answers an OSC query whose ST arrives in the next write', () {
+      final outputs = <String>[];
+      final terminal = Terminal(
+        colorScheme: _lightScheme,
+        onOutput: outputs.add,
+      );
+
+      terminal.write('\x1b]10;?\x1b');
+      expect(outputs, isEmpty);
+      terminal.write('\\');
+
+      expect(outputs, ['\x1b]10;rgb:0000/0000/0000\x1b\\']);
+    });
+
+    test('answers an OSC query ended by another escape with ST', () {
+      final outputs = <String>[];
+      final terminal = Terminal(
+        colorScheme: _lightScheme,
+        onOutput: outputs.add,
+      );
+
+      terminal.write('\x1b]11;?\x1b[c');
+
+      expect(outputs, [
+        '\x1b]11;rgb:ffff/f8f8/f8f8\x1b\\',
+        '\x1b[?1;2c',
+      ]);
+    });
+
+    test('answers at most 256 palette entries per OSC 4', () {
+      final outputs = <String>[];
+      final terminal = Terminal(onOutput: outputs.add);
+
+      terminal.write('\x1b]4;${List.filled(300, '1;?').join(';')}\x07');
+
+      expect(outputs, hasLength(256));
+    });
+
     test('emits Mode 2031 updates only when enabled and brightness flips', () {
       final outputs = <String>[];
       final terminal = Terminal(onOutput: outputs.add);

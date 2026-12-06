@@ -117,7 +117,7 @@ class TerminalColorScheme {
   /// `ThemeData.estimateBrightnessForColor` threshold.
   static bool isDarkRgb(int rgb) {
     final l = relativeLuminance(rgb);
-    return ((l + 0.05) * (l + 0.05)) < 0.15;
+    return ((l + 0.05) * (l + 0.05)) <= 0.15;
   }
 
   @override

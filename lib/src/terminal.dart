@@ -823,13 +823,19 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
         return _cursorKeysMode ? 1 : 2;
       case 2:
         return _ansiMode ? 1 : 2;
+      case 3: // DECCOLM: accepted, the width never changes.
+      case 1001: // Highlight tracking: accepted as 1000, which reports it.
+        return 4;
       case 5:
         return _reverseDisplayMode ? 1 : 2;
       case 6:
         return _originMode ? 1 : 2;
       case 7:
         return _autoWrapMode ? 1 : 2;
+      case 9:
+        return _mouseMode == MouseMode.clickOnly ? 1 : 2;
       case 12:
+      case 13:
         return _cursorBlinkMode ? 1 : 2;
       case 25:
         return _cursorVisibleMode ? 1 : 2;

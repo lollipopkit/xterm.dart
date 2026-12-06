@@ -765,6 +765,33 @@ void main() {
       verifyNever(handler.queryPaletteColor(any, any));
     });
 
+    test('answers the queries of an OSC that also sets, and forwards it', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]10;rgb:00/00/00;?\x07\x1b]4;1;#ff0000;2;?\x07');
+
+      verifyInOrder([
+        handler.queryDynamicColor(11, OscTerminator.bel),
+        handler.unknownOSC('10', ['rgb:00/00/00', '?']),
+        handler.queryPaletteColor(2, OscTerminator.bel),
+        handler.unknownOSC('4', ['1', '#ff0000', '2', '?']),
+      ]);
+    });
+
+    test('takes an empty OSC 4 or OSC 10 item for no set', () {
+      final handler = MockEscapeHandler();
+      final parser = EscapeParser(handler);
+
+      parser.write('\x1b]4;1;;2;?\x07\x1b]10;;?\x07');
+
+      verifyInOrder([
+        handler.queryPaletteColor(2, OscTerminator.bel),
+        handler.queryDynamicColor(11, OscTerminator.bel),
+      ]);
+      verifyNever(handler.unknownOSC(any, any));
+    });
+
     test('parses multi-pair OSC 4 palette queries and skips invalid entries', () {
       final handler = MockEscapeHandler();
       final parser = EscapeParser(handler);
