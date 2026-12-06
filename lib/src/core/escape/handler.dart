@@ -1,6 +1,6 @@
-import 'package:xterm/src/core/color_scheme.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/core/program_status.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/core/program_status.dart';
 
 abstract class EscapeHandler {
   void writeChar(int char);

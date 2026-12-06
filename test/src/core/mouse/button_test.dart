@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/mouse/button.dart';
+import 'package:xterm_plus/src/core/mouse/button.dart';
 
 void main() {
   group('TerminalMouseButton', () {

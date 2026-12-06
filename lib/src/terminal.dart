@@ -1,28 +1,28 @@
 import 'dart:math' show max, min;
 
-import 'package:xterm/src/base/observable.dart';
-import 'package:xterm/src/core/buffer/buffer.dart';
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/buffer/line.dart';
-import 'package:xterm/src/core/color_scheme.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/core/cursor_type.dart';
-import 'package:xterm/src/core/escape/emitter.dart';
-import 'package:xterm/src/core/escape/handler.dart';
-import 'package:xterm/src/core/escape/parser.dart';
-import 'package:xterm/src/core/input/handler.dart';
-import 'package:xterm/src/core/input/keys.dart';
-import 'package:xterm/src/core/mouse/button.dart';
-import 'package:xterm/src/core/mouse/button_state.dart';
-import 'package:xterm/src/core/mouse/handler.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/core/mouse/modifiers.dart';
-import 'package:xterm/src/core/platform.dart';
-import 'package:xterm/src/core/program_status.dart';
-import 'package:xterm/src/core/state.dart';
-import 'package:xterm/src/core/tabs.dart';
-import 'package:xterm/src/utils/ascii.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/base/observable.dart';
+import 'package:xterm_plus/src/core/buffer/buffer.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/buffer/line.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/core/cursor_type.dart';
+import 'package:xterm_plus/src/core/escape/emitter.dart';
+import 'package:xterm_plus/src/core/escape/handler.dart';
+import 'package:xterm_plus/src/core/escape/parser.dart';
+import 'package:xterm_plus/src/core/input/handler.dart';
+import 'package:xterm_plus/src/core/input/keys.dart';
+import 'package:xterm_plus/src/core/mouse/button.dart';
+import 'package:xterm_plus/src/core/mouse/button_state.dart';
+import 'package:xterm_plus/src/core/mouse/handler.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/core/mouse/modifiers.dart';
+import 'package:xterm_plus/src/core/platform.dart';
+import 'package:xterm_plus/src/core/program_status.dart';
+import 'package:xterm_plus/src/core/state.dart';
+import 'package:xterm_plus/src/core/tabs.dart';
+import 'package:xterm_plus/src/utils/ascii.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
 
 /// [Terminal] is an interface to interact with command line applications. It
 /// translates escape sequences from the application into updates to the

@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 
 import 'package:flutter/rendering.dart';
-import 'package:xterm/src/ui/char_metrics.dart';
-import 'package:xterm/src/ui/glyph_atlas.dart';
-import 'package:xterm/src/ui/palette_builder.dart';
-import 'package:xterm/src/ui/paragraph_cache.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/char_metrics.dart';
+import 'package:xterm_plus/src/ui/glyph_atlas.dart';
+import 'package:xterm_plus/src/ui/palette_builder.dart';
+import 'package:xterm_plus/src/ui/paragraph_cache.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// Encapsulates the logic for painting various terminal elements.
 ///

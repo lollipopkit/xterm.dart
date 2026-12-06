@@ -1,14 +1,14 @@
 import 'dart:math' show min;
 
-import 'package:xterm/src/core/color.dart';
-import 'package:xterm/src/core/color_scheme.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/core/escape/handler.dart';
-import 'package:xterm/src/core/program_status.dart';
-import 'package:xterm/src/utils/ascii.dart';
-import 'package:xterm/src/utils/byte_consumer.dart';
-import 'package:xterm/src/utils/char_code.dart';
-import 'package:xterm/src/utils/lookup_table.dart';
+import 'package:xterm_plus/src/core/color.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/core/escape/handler.dart';
+import 'package:xterm_plus/src/core/program_status.dart';
+import 'package:xterm_plus/src/utils/ascii.dart';
+import 'package:xterm_plus/src/utils/byte_consumer.dart';
+import 'package:xterm_plus/src/utils/char_code.dart';
+import 'package:xterm_plus/src/utils/lookup_table.dart';
 
 /// [EscapeParser] translates control characters and escape sequences into
 /// function calls that the terminal can handle.

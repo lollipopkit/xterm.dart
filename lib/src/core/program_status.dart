@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 
-import 'package:xterm/src/base/observable.dart';
+import 'package:xterm_plus/src/base/observable.dart';
 
 /// What a program reports about itself, from the most to the least urgent.
 ///

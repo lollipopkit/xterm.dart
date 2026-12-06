@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// A terminal whose height is [height], as a page over a sliding keyboard.
 Future<(Terminal, ScrollController)> pumpTerminal(

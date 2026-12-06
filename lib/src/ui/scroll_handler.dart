@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
-import 'package:xterm/core.dart';
-import 'package:xterm/src/ui/scroll_unit.dart';
+import 'package:xterm_plus/core.dart';
+import 'package:xterm_plus/src/ui/scroll_unit.dart';
 
 /// Whether the program in the terminal wants the scroll for itself.
 ///

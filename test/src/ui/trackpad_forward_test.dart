@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 /// A program on the alternate screen, and what it is sent.
 Future<(List<String>, double)> pumpProgram(WidgetTester tester, {bool readOnly = false}) async {

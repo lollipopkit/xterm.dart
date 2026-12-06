@@ -1,4 +1,4 @@
-import 'package:xterm/src/utils/hash_values.dart';
+import 'package:xterm_plus/src/utils/hash_values.dart';
 
 class CellData {
   CellData({

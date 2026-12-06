@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/ui/scroll_unit.dart';
+import 'package:xterm_plus/src/ui/scroll_unit.dart';
 
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);

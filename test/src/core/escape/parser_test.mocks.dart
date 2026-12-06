@@ -4,10 +4,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:xterm/src/core/color_scheme.dart' as _i5;
-import 'package:xterm/src/core/escape/handler.dart' as _i2;
-import 'package:xterm/src/core/mouse/mode.dart' as _i3;
-import 'package:xterm/src/core/program_status.dart' as _i4;
+import 'package:xterm_plus/src/core/color_scheme.dart' as _i5;
+import 'package:xterm_plus/src/core/escape/handler.dart' as _i2;
+import 'package:xterm_plus/src/core/mouse/mode.dart' as _i3;
+import 'package:xterm_plus/src/core/program_status.dart' as _i4;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values

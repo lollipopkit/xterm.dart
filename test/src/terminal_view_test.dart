@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 class _View {
   _View(this.tester, this.terminal, this.controller, this.output);

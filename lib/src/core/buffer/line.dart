@@ -1,11 +1,11 @@
 import 'dart:math' show min;
 import 'dart:typed_data';
 
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 const _cellSize = 4;
 

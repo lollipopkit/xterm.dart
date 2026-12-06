@@ -1,6 +1,6 @@
-import 'package:xterm/src/core/buffer/line.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/utils/circular_buffer.dart';
+import 'package:xterm_plus/src/core/buffer/line.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/utils/circular_buffer.dart';
 
 class _LineBuilder {
   _LineBuilder([this._capacity = 80]) {

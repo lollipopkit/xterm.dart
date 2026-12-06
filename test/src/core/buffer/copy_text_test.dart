@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 // What ends up on the clipboard. Every case here was wrong before the test
 // existed, and each was wrong silently: the text came out shorter, which reads

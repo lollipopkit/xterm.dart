@@ -2,8 +2,8 @@
 // import 'dart:io';
 // import 'dart:typed_data';
 
-// import 'package:xterm/core/escape/handler.dart';
-// import 'package:xterm/core/escape/parser.dart';
+// import 'package:xterm_plus/core/escape/handler.dart';
+// import 'package:xterm_plus/core/escape/parser.dart';
 
 // final handler = DebugTerminalHandler();
 // final protocol = EscapeParser(handler);

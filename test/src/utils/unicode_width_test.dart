@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 // The tables are generated (script/gen_unicode_width.dart), so what is worth
 // asserting is not their contents but that the generated file is the version

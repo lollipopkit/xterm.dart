@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/terminal.dart';
+import 'package:xterm_plus/src/terminal.dart';
 
 void main() {
   _resizeAfterScrollbackIsFull();

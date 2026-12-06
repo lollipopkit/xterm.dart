@@ -1,15 +1,15 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/core/buffer/cell_offset.dart';
-import 'package:xterm/src/core/buffer/range_line.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/controller.dart';
-import 'package:xterm/src/ui/cursor_type.dart';
-import 'package:xterm/src/ui/pointer_input.dart';
-import 'package:xterm/src/ui/render.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
+import 'package:xterm_plus/src/core/buffer/range_line.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/controller.dart';
+import 'package:xterm_plus/src/ui/cursor_type.dart';
+import 'package:xterm_plus/src/ui/pointer_input.dart';
+import 'package:xterm_plus/src/ui/render.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

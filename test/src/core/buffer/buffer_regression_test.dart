@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 String _row(Terminal t, int y) => t.buffer.lines[y].getText().trimRight();
 

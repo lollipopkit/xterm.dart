@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/utils/debugger.dart';
+import 'package:xterm_plus/src/utils/debugger.dart';
 
 class TerminalDebuggerView extends StatefulWidget {
   const TerminalDebuggerView(

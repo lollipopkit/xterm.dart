@@ -4,10 +4,10 @@ import 'dart:ui';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/terminal.dart';
-import 'package:xterm/src/ui/painter.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
-import 'package:xterm/src/ui/themes.dart';
+import 'package:xterm_plus/src/terminal.dart';
+import 'package:xterm_plus/src/ui/painter.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/themes.dart';
 
 // The glyph atlas rasterises without a colour and tints when it draws, so a
 // code point the font draws in colour of its own has to keep the paragraph

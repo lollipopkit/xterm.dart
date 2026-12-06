@@ -1,8 +1,8 @@
 // import 'dart:async';
 
 // import 'package:flutter_test/flutter_test.dart';
-// import 'package:xterm/terminal/terminal_backend.dart';
-// import 'package:xterm/terminal/terminal_isolate.dart';
+// import 'package:xterm_plus/terminal/terminal_backend.dart';
+// import 'package:xterm_plus/terminal/terminal_isolate.dart';
 
 void main() {
   // group('Start behavior tests', () {

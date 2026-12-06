@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/base/disposable.dart';
+import 'package:xterm_plus/src/base/disposable.dart';
 
 class TestDisposable with Disposable {}
 

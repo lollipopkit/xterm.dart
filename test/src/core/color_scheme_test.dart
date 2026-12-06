@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:xterm/src/ui/palette_builder.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm_plus/src/ui/palette_builder.dart';
+import 'package:xterm_plus/xterm_plus.dart';
 
 final _lightScheme = TerminalColorScheme(
   foreground: 0x000000,

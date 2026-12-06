@@ -1,9 +1,9 @@
-import 'package:xterm/src/core/color_scheme.dart';
-import 'package:xterm/src/core/escape/handler.dart';
-import 'package:xterm/src/core/program_status.dart';
-import 'package:xterm/src/core/escape/parser.dart';
-import 'package:xterm/src/core/mouse/mode.dart';
-import 'package:xterm/src/base/observable.dart';
+import 'package:xterm_plus/src/core/color_scheme.dart';
+import 'package:xterm_plus/src/core/escape/handler.dart';
+import 'package:xterm_plus/src/core/program_status.dart';
+import 'package:xterm_plus/src/core/escape/parser.dart';
+import 'package:xterm_plus/src/core/mouse/mode.dart';
+import 'package:xterm_plus/src/base/observable.dart';
 
 class TerminalCommand {
   TerminalCommand(

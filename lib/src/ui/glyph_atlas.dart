@@ -2,8 +2,8 @@ import 'dart:math' show max;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart';
-import 'package:xterm/src/ui/paragraph_cache.dart';
-import 'package:xterm/src/utils/unicode_width.dart';
+import 'package:xterm_plus/src/ui/paragraph_cache.dart';
+import 'package:xterm_plus/src/utils/unicode_width.dart';
 
 /// Identifies one rasterised glyph.
 ///

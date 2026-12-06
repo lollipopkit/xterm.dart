@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/cell.dart';
+import 'package:xterm_plus/src/core/cell.dart';
 
 void main() {
   group('CellData', () {

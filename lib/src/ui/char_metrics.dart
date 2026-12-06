@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/painting.dart';
-import 'package:xterm/src/ui/terminal_text_style.dart';
+import 'package:xterm_plus/src/ui/terminal_text_style.dart';
 
 /// Shared metrics cache so multiple widgets can reuse the same character size
 /// measurements. The key factors incorporate Flutter's [TextScaler] to honor

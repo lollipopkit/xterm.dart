@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xterm/src/base/observable.dart';
+import 'package:xterm_plus/src/base/observable.dart';
 
 class TestObservable with Observable {}
 

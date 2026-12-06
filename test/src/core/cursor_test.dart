@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
-import 'package:xterm/src/core/cursor.dart';
-import 'package:xterm/src/core/cell.dart';
-import 'package:xterm/src/core/color.dart';
+import 'package:xterm_plus/src/core/cursor.dart';
+import 'package:xterm_plus/src/core/cell.dart';
+import 'package:xterm_plus/src/core/color.dart';
 
 void main() {
   group('CursorStyle', () {
