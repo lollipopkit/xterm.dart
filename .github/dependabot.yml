@@ -1,0 +1,26 @@
+version: 2
+
+updates:
+  # The package itself. `example/` is a demo app with its own lockfile and is
+  # left out on purpose: its bumps say nothing about what the package ships.
+  - package-ecosystem: pub
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      flutter:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
