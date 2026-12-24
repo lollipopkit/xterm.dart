@@ -26,6 +26,11 @@ class TerminalKeyboardEvent {
 
   final TerminalTargetPlatform platform;
 
+  /// Whether this key event was synthesized from a scroll gesture (such as
+  /// wheel or touch scrolling in the alternate screen buffer) rather than a
+  /// pressed key.
+  final bool simulatedScroll;
+
   TerminalKeyboardEvent({
     required this.key,
     required this.shift,
@@ -34,6 +39,7 @@ class TerminalKeyboardEvent {
     required this.state,
     required this.altBuffer,
     required this.platform,
+    this.simulatedScroll = false,
   });
 
   TerminalKeyboardEvent copyWith({
@@ -44,6 +50,7 @@ class TerminalKeyboardEvent {
     TerminalState? state,
     bool? altBuffer,
     TerminalTargetPlatform? platform,
+    bool? simulatedScroll,
   }) {
     return TerminalKeyboardEvent(
       key: key ?? this.key,
@@ -53,12 +60,13 @@ class TerminalKeyboardEvent {
       state: state ?? this.state,
       altBuffer: altBuffer ?? this.altBuffer,
       platform: platform ?? this.platform,
+      simulatedScroll: simulatedScroll ?? this.simulatedScroll,
     );
   }
 
   @override
   String toString() {
-    return 'TerminalKeyboardEvent(key: $key, shift: $shift, ctrl: $ctrl, alt: $alt, state: $state, altBuffer: $altBuffer, platform: $platform)';
+    return 'TerminalKeyboardEvent(key: $key, shift: $shift, ctrl: $ctrl, alt: $alt, state: $state, altBuffer: $altBuffer, platform: $platform, simulatedScroll: $simulatedScroll)';
   }
 }
 

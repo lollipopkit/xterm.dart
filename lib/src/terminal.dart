@@ -1,5 +1,6 @@
 import 'dart:math' show max, min;
 
+import 'package:meta/meta.dart';
 import 'package:xterm_plus/src/base/observable.dart';
 import 'package:xterm_plus/src/core/buffer/buffer.dart';
 import 'package:xterm_plus/src/core/buffer/cell_offset.dart';
@@ -371,6 +372,10 @@ class Terminal
 
   /// Sends a key event to the underlying program.
   ///
+  /// Set [simulatedScroll] to true when the key event is synthesized from a
+  /// scroll gesture rather than a pressed key so custom [TerminalInputHandler]s
+  /// can avoid applying sticky modifiers to it.
+  ///
   /// See also:
   /// - [charInput]
   /// - [textInput]
@@ -380,6 +385,7 @@ class Terminal
     bool shift = false,
     bool alt = false,
     bool ctrl = false,
+    bool simulatedScroll = false,
   }) {
     final output = inputHandler?.call(
       TerminalKeyboardEvent(
@@ -390,6 +396,7 @@ class Terminal
         state: this,
         altBuffer: isUsingAltBuffer,
         platform: platform,
+        simulatedScroll: simulatedScroll,
       ),
     );
 
@@ -498,33 +505,71 @@ class Terminal
     CellOffset position, {
     TerminalMouseModifiers modifiers = TerminalMouseModifiers.none,
   }) {
-    if (position.x < 0 ||
-        position.y < 0 ||
-        position.x >= viewWidth ||
-        position.y >= viewHeight) {
-      return false;
-    }
+    return _mouseInput(button, buttonState, position, modifiers: modifiers);
+  }
 
-    final output = mouseHandler?.call(
-      TerminalMouseEvent(
-        button: button,
-        buttonState: buttonState,
-        position: position,
-        state: this,
-        platform: platform,
-        modifiers: modifiers,
-      ),
+  /// Sends one line of scroll at [position]: mouse reporting first, then
+  /// alternate scroll mode (DECSET 1007), or simulated arrow keys when
+  /// [simulateScroll] is true and alternate scroll mode did not handle it.
+  @internal
+  bool scrollInput({
+    required bool up,
+    required CellOffset position,
+    required bool simulateScroll,
+  }) {
+    return _mouseInput(
+      up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
+      TerminalMouseButtonState.down,
+      position,
+      simulateScroll: simulateScroll,
     );
-    if (output != null) {
-      _input(output);
-      return true;
+  }
+
+  bool _mouseInput(
+    TerminalMouseButton button,
+    TerminalMouseButtonState buttonState,
+    CellOffset position, {
+    TerminalMouseModifiers modifiers = TerminalMouseModifiers.none,
+    bool simulateScroll = false,
+  }) {
+    if (position.x >= 0 &&
+        position.y >= 0 &&
+        position.x < viewWidth &&
+        position.y < viewHeight) {
+      final output = mouseHandler?.call(
+        TerminalMouseEvent(
+          button: button,
+          buttonState: buttonState,
+          position: position,
+          state: this,
+          platform: platform,
+          modifiers: modifiers,
+        ),
+      );
+      if (output != null) {
+        _input(output);
+        return true;
+      }
+
+      if (_shouldConvertAltBufferWheelToCursorKey(button, buttonState)) {
+        return keyInput(
+          button == TerminalMouseButton.wheelUp
+              ? TerminalKey.arrowUp
+              : TerminalKey.arrowDown,
+          simulatedScroll: true,
+        );
+      }
     }
 
-    if (_shouldConvertAltBufferWheelToCursorKey(button, buttonState)) {
+    if (simulateScroll &&
+        buttonState == TerminalMouseButtonState.down &&
+        (button == TerminalMouseButton.wheelUp ||
+            button == TerminalMouseButton.wheelDown)) {
       return keyInput(
         button == TerminalMouseButton.wheelUp
             ? TerminalKey.arrowUp
             : TerminalKey.arrowDown,
+        simulatedScroll: true,
       );
     }
 

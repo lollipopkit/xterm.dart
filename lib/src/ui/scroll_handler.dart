@@ -27,14 +27,11 @@ void sendTerminalScroll(
   required CellOffset position,
   required bool simulateScroll,
 }) {
-  final handled = terminal.mouseInput(
-    up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
-    TerminalMouseButtonState.down,
-    position,
+  terminal.scrollInput(
+    up: up,
+    position: position,
+    simulateScroll: simulateScroll,
   );
-  if (!handled && simulateScroll) {
-    terminal.keyInput(up ? TerminalKey.arrowUp : TerminalKey.arrowDown);
-  }
 }
 
 /// Handles scrolling gestures when the terminal application declares support
