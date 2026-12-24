@@ -545,13 +545,15 @@ const _coverageTolerance = 1;
 
 /// How far a partially covered pixel may differ.
 ///
-/// Measured at 65 of 255 over the real font's antialiased edges, and 43 over
-/// the test font's; the round number above both is there so a small change in
-/// how Flutter rasterises text does not fail the suite. It is the loose half of
-/// [_expectSameInk] and it is meant to be — the coverage rule above it is what
-/// has teeth, and the cases that fail on purpose (a blank image, a sprite one
-/// column out) fail on that rather than on this.
-const _contrastTolerance = 96;
+/// Measured at 65 of 255 over the real font's antialiased edges on macOS, 98
+/// of 255 on Linux (FreeType/Skia gamma-contrast adjustment on low-luma blue
+/// `0xFF0000FF` vs a white mask), and 43 over the test font's; the round
+/// number above all three is there so platform rasteriser differences and
+/// small changes in how Flutter rasterises text do not fail the suite. It is
+/// the loose half of [_expectSameInk] and it is meant to be — the coverage
+/// rule above it is what has teeth, and the cases that fail on purpose (a
+/// blank image, a sprite one column out) fail on that rather than on this.
+const _contrastTolerance = 128;
 
 /// [pixels] with nothing drawn, for the test that says a blank image fails.
 Uint8List _blank(Uint8List pixels) => Uint8List(pixels.length);

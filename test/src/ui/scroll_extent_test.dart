@@ -159,143 +159,126 @@ _resizeFrames(
 
 void main() {
   for (final promptAtTop in [false, true]) {
-    testWidgets(
-      'a taller view follows the screen while it grows, promptAtTop: '
-      '$promptAtTop',
-      (tester) async {
-        final frames = await _resizeFrames(
-          tester,
-          from: 20,
-          to: 30,
-          promptAtTop: promptAtTop,
-        );
-        final rows = [...frames.animating, ...frames.settling];
-        for (final row in rows) {
-          expect(row, closeTo(row.roundToDouble(), 0.001), reason: '$rows');
-        }
-        for (var i = 1; i < rows.length; i++) {
-          // 1.25 rows a frame, whole rows at a time.
-          expect(
-            rows[i] - rows[i - 1],
-            inInclusiveRange(0, 2),
-            reason: '$rows',
-          );
-        }
-        for (var i = 0; i < frames.extents.length; i++) {
-          expect(
-            frames.pixels[i],
-            closeTo(frames.extents[i], 0.001),
-            reason: 'ghost scroll extent on frame $i',
-          );
-        }
-        expect(frames.animating.last, promptAtTop ? 10 : 29);
+    testWidgets('a taller view follows the screen while it grows, promptAtTop: '
+        '$promptAtTop', (tester) async {
+      final frames = await _resizeFrames(
+        tester,
+        from: 20,
+        to: 30,
+        promptAtTop: promptAtTop,
+      );
+      final rows = [...frames.animating, ...frames.settling];
+      for (final row in rows) {
+        expect(row, closeTo(row.roundToDouble(), 0.001), reason: '$rows');
+      }
+      for (var i = 1; i < rows.length; i++) {
+        // 1.25 rows a frame, whole rows at a time.
+        expect(rows[i] - rows[i - 1], inInclusiveRange(0, 2), reason: '$rows');
+      }
+      for (var i = 0; i < frames.extents.length; i++) {
         expect(
-          frames.settling.toSet(),
-          {frames.animating.last},
-          reason: '$rows',
+          frames.pixels[i],
+          closeTo(frames.extents[i], 0.001),
+          reason: 'ghost scroll extent on frame $i',
         );
-      },
-    );
+      }
+      expect(frames.animating.last, promptAtTop ? 10 : 29);
+      expect(frames.settling.toSet(), {frames.animating.last}, reason: '$rows');
+    });
   }
 
-  testWidgets(
-    'growing past available scrollback leaves zero maxScrollExtent',
-    (tester) async {
-      final height = ValueNotifier(400.0);
-      addTearDown(height.dispose);
-      final (terminal, scroll, render) = await _pumpTerminal(
-        tester,
-        height: height,
-      );
-      final cell = render.lineHeight;
-      height.value = 20 * cell + cell * 0.4;
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      // 25 lines total -> 5 lines of scrollback at 20 rows.
-      terminal.write('line\r\n' * 24);
-      terminal.write('/ # ');
-      await tester.pump();
-      expect(terminal.buffer.scrollBack, 5);
-
-      // Grow to 30 rows (> 25 lines): all lines fit immediately, no ghost extent.
-      height.value = 30 * cell + cell * 0.4;
+  testWidgets('growing past available scrollback leaves zero maxScrollExtent', (
+    tester,
+  ) async {
+    final height = ValueNotifier(400.0);
+    addTearDown(height.dispose);
+    final (terminal, scroll, render) = await _pumpTerminal(
+      tester,
+      height: height,
+    );
+    final cell = render.lineHeight;
+    height.value = 20 * cell + cell * 0.4;
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
-      expect(scroll.position.pixels, closeTo(0.0, 0.001));
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(terminal.viewHeight, 30);
-      expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
-      expect(scroll.position.pixels, closeTo(0.0, 0.001));
-    },
-  );
+    }
+    // 25 lines total -> 5 lines of scrollback at 20 rows.
+    terminal.write('line\r\n' * 24);
+    terminal.write('/ # ');
+    await tester.pump();
+    expect(terminal.buffer.scrollBack, 5);
 
-  testWidgets(
-    'scrolling up during grow stays detached from the bottom',
-    (tester) async {
-      final height = ValueNotifier(400.0);
-      addTearDown(height.dispose);
-      final (terminal, scroll, render) = await _pumpTerminal(
-        tester,
-        height: height,
-      );
-      final cell = render.lineHeight;
-      height.value = 20 * cell + cell * 0.4;
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      terminal.write('history line\r\n' * 80);
-      await tester.pump();
-      final initialExtent = scroll.position.maxScrollExtent;
-
-      // Scroll up 3 rows above bottom before growing.
-      scroll.jumpTo(initialExtent - 3 * cell);
-      await tester.pump();
-
-      // Grow by 10 rows: buffer now fits closer to top, clamped to new bottom,
-      // and scrolling up by 1 row must not snap to bottom.
-      height.value = 30 * cell + cell * 0.4;
+    // Grow to 30 rows (> 25 lines): all lines fit immediately, no ghost extent.
+    height.value = 30 * cell + cell * 0.4;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
+    expect(scroll.position.pixels, closeTo(0.0, 0.001));
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final grownExtent = scroll.position.maxScrollExtent;
-      expect(grownExtent, lessThan(initialExtent));
-      scroll.jumpTo(grownExtent - cell);
+    }
+    expect(terminal.viewHeight, 30);
+    expect(scroll.position.maxScrollExtent, closeTo(0.0, 0.001));
+    expect(scroll.position.pixels, closeTo(0.0, 0.001));
+  });
+
+  testWidgets('scrolling up during grow stays detached from the bottom', (
+    tester,
+  ) async {
+    final height = ValueNotifier(400.0);
+    addTearDown(height.dispose);
+    final (terminal, scroll, render) = await _pumpTerminal(
+      tester,
+      height: height,
+    );
+    final cell = render.lineHeight;
+    height.value = 20 * cell + cell * 0.4;
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
-    },
-  );
+    }
+    terminal.write('history line\r\n' * 80);
+    await tester.pump();
+    final initialExtent = scroll.position.maxScrollExtent;
 
-  testWidgets(
-    'viewport shorter than one row keeps following the bottom',
-    (tester) async {
-      final height = ValueNotifier(400.0);
-      addTearDown(height.dispose);
-      final (terminal, scroll, render) = await _pumpTerminal(
-        tester,
-        height: height,
-      );
-      final cell = render.lineHeight;
-      terminal.write('line\r\n' * 60);
-      await tester.pump();
+    // Scroll up 3 rows above bottom before growing.
+    scroll.jumpTo(initialExtent - 3 * cell);
+    await tester.pump();
 
-      height.value = cell * 0.5;
+    // Grow by 10 rows: buffer now fits closer to top, clamped to new bottom,
+    // and scrolling up by 1 row must not snap to bottom.
+    height.value = 30 * cell + cell * 0.4;
+    await tester.pump(const Duration(milliseconds: 16));
+    final grownExtent = scroll.position.maxScrollExtent;
+    expect(grownExtent, lessThan(initialExtent));
+    scroll.jumpTo(grownExtent - cell);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(scroll.position.pixels, closeTo(grownExtent - cell, 0.001));
+  });
 
-      expect(
-        scroll.position.pixels,
-        closeTo(scroll.position.maxScrollExtent, 0.001),
-      );
-      expect(
-        render.cursorOffset.dy + cell,
-        closeTo(height.value, 0.001),
-      );
-    },
-  );
+  testWidgets('viewport shorter than one row keeps following the bottom', (
+    tester,
+  ) async {
+    final height = ValueNotifier(400.0);
+    addTearDown(height.dispose);
+    final (terminal, scroll, render) = await _pumpTerminal(
+      tester,
+      height: height,
+    );
+    final cell = render.lineHeight;
+    terminal.write('line\r\n' * 60);
+    await tester.pump();
+
+    height.value = cell * 0.5;
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(
+      scroll.position.pixels,
+      closeTo(scroll.position.maxScrollExtent, 0.001),
+    );
+    expect(render.cursorOffset.dy + cell, closeTo(height.value, 0.001));
+  });
 
   testWidgets(
     'non-zero padding excludes the bottom-edge row and clips fractional scroll',
@@ -378,11 +361,7 @@ void main() {
       for (final row in rows) {
         expect(row, closeTo(row.roundToDouble(), 0.001), reason: '$rows');
       }
-      expect(
-        frames.settling.toSet(),
-        {frames.animating.last},
-        reason: '$rows',
-      );
+      expect(frames.settling.toSet(), {frames.animating.last}, reason: '$rows');
       expect(frames.animating.last, 19);
     },
   );
