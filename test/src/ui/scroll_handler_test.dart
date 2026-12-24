@@ -592,7 +592,44 @@ void main() {
       expect(events.single.simulatedScroll, isTrue);
       expect(outputs, isEmpty);
     });
+
+    test('mouseHandler disabling DECSET 1007 still reaches simulateScroll fallback', () {
+      final events = <TerminalKeyboardEvent>[];
+      final outputs = <String>[];
+      late final Terminal terminal;
+      terminal = Terminal(
+        inputHandler: _RecordingScrollInputHandler(events),
+        mouseHandler: _DisablingAltScrollMouseHandler(() => terminal),
+        onOutput: outputs.add,
+      )..resize(20, 10);
+      terminal.write('\x1b[?1049h');
+      terminal.write('\x1b[?1007h');
+
+      sendTerminalScroll(
+        terminal,
+        up: true,
+        position: const CellOffset(1, 1),
+        simulateScroll: true,
+      );
+
+      expect(events, hasLength(1));
+      expect(events.single.key, TerminalKey.arrowUp);
+      expect(events.single.simulatedScroll, isTrue);
+      expect(outputs, ['\x1b[A']);
+    });
   });
+}
+
+class _DisablingAltScrollMouseHandler implements TerminalMouseHandler {
+  _DisablingAltScrollMouseHandler(this._terminal);
+
+  final Terminal Function() _terminal;
+
+  @override
+  String? call(TerminalMouseEvent event) {
+    _terminal().setAltBufferMouseScrollMode(false);
+    return null;
+  }
 }
 
 class _SuppressSimulatedScrollHandler implements TerminalInputHandler {
