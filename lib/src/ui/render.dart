@@ -724,7 +724,10 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   /// a slice of scrollback above it.
   double get _maxScrollExtent {
     final top = max(0, _predictedScreenTop ?? _terminal.buffer.scrollBack);
-    return max(_terminalHeight - _viewportHeight, top * _painter.cellSize.height);
+    return max(
+      _terminalHeight - _viewportHeight,
+      top * _painter.cellSize.height,
+    );
   }
 
   /// Where a view following the output sits: the screen's first row at the
@@ -818,7 +821,12 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     canvas.save();
     canvas.clipRect(
-      Rect.fromLTWH(offset.dx, offset.dy + _padding.top, size.width, _viewportHeight),
+      Rect.fromLTWH(
+        offset.dx,
+        offset.dy + _padding.top,
+        size.width,
+        _viewportHeight,
+      ),
     );
     try {
       final overlay = _activePredictionOverlay;
