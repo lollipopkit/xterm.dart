@@ -1,3 +1,6 @@
+## [4.2.0] - 2026-12-24
+* Add `TerminalKeyboardEvent.simulatedScroll` and `Terminal.keyInput(..., simulatedScroll: ...)` to distinguish scroll-synthesized arrow keys (alternate screen / DECSET 1007) from pressed arrow keys ([#61](https://github.com/lollipopkit/xterm.dart/pull/61)).
+
 ## [4.1.0] - 2026-12-06
 * Publish fork as `xterm_plus` (`package:xterm_plus/xterm_plus.dart`).
 * Support `OSC 4/10/11/12` color queries & setters, `OSC 104/110/111/112` color resets, `CSI ? 996 n`, `DEC Mode 2031`, `DECRQM`, and `XTSAVE`/`XTRESTORE` (`CSI ? Pm s / r`).

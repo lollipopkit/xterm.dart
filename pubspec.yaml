@@ -1,6 +1,6 @@
 name: xterm_plus
 description: Fast and fully-featured terminal emulator for Flutter applications with mobile and desktop support.
-version: 4.1.0
+version: 4.2.0
 homepage: https://github.com/lollipopkit/xterm.dart
 repository: https://github.com/lollipopkit/xterm.dart
 issue_tracker: https://github.com/lollipopkit/xterm.dart/issues

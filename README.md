@@ -40,7 +40,7 @@ Or add it to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  xterm_plus: ^4.1.0
+  xterm_plus: ^4.2.0
 ```
 
 **2.** Create the terminal and listen to output:
