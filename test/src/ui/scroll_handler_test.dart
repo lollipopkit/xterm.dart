@@ -430,7 +430,208 @@ void main() {
 
       expect(outputs, isEmpty);
     });
+
+    testWidgets(
+      'simulated wheel scroll in alt buffer sets simulatedScroll on key event',
+      (tester) async {
+        final events = <TerminalKeyboardEvent>[];
+        final outputs = <String>[];
+        final terminal = Terminal(
+          inputHandler: _RecordingScrollInputHandler(events),
+          onOutput: outputs.add,
+        )..resize(20, 10);
+        terminal.write('\x1b[?1049h');
+
+        await tester.pumpWidget(_ScrollHarness(terminal: terminal));
+        await tester.sendEventToBinding(
+          const PointerScrollEvent(
+            position: Offset(50, 50),
+            scrollDelta: Offset(0, -10),
+          ),
+        );
+
+        expect(events, hasLength(1));
+        expect(events.single.key, TerminalKey.arrowUp);
+        expect(events.single.simulatedScroll, isTrue);
+        expect(outputs, ['\x1b[A']);
+      },
+    );
+
+    testWidgets(
+      'simulated touch drag in alt buffer sets simulatedScroll on key event',
+      (tester) async {
+        final events = <TerminalKeyboardEvent>[];
+        final outputs = <String>[];
+        final terminal = Terminal(
+          inputHandler: _RecordingScrollInputHandler(events),
+          onOutput: outputs.add,
+        )..resize(20, 10);
+        terminal.write('\x1b[?1049h');
+
+        await tester.pumpWidget(_ScrollHarness(terminal: terminal));
+        final gesture = await tester.startGesture(
+          const Offset(50, 50),
+          kind: PointerDeviceKind.touch,
+        );
+        await gesture.moveTo(const Offset(50, 10));
+        await gesture.up();
+
+        expect(events, isNotEmpty);
+        expect(events.every((e) => e.key == TerminalKey.arrowDown), isTrue);
+        expect(events.every((e) => e.simulatedScroll), isTrue);
+        expect(outputs, isNotEmpty);
+      },
+    );
   });
+
+  group('simulatedScroll flag on scroll fallback paths', () {
+    test('sendTerminalScroll marks simulated arrows as simulatedScroll', () {
+      final events = <TerminalKeyboardEvent>[];
+      final outputs = <String>[];
+      final terminal = Terminal(
+        inputHandler: _RecordingScrollInputHandler(events),
+        onOutput: outputs.add,
+      )..resize(20, 10);
+      terminal.write('\x1b[?1049h');
+
+      sendTerminalScroll(
+        terminal,
+        up: true,
+        position: const CellOffset(1, 1),
+        simulateScroll: true,
+      );
+      sendTerminalScroll(
+        terminal,
+        up: false,
+        position: const CellOffset(1, 1),
+        simulateScroll: true,
+      );
+
+      expect(events, hasLength(2));
+      expect(events[0].key, TerminalKey.arrowUp);
+      expect(events[0].simulatedScroll, isTrue);
+      expect(events[1].key, TerminalKey.arrowDown);
+      expect(events[1].simulatedScroll, isTrue);
+      expect(outputs, ['\x1b[A', '\x1b[B']);
+    });
+
+    test(
+      'mouseInput in alternate scroll mode marks arrows as simulatedScroll',
+      () {
+        final events = <TerminalKeyboardEvent>[];
+        final outputs = <String>[];
+        final terminal = Terminal(
+          inputHandler: _RecordingScrollInputHandler(events),
+          onOutput: outputs.add,
+        )..resize(20, 10);
+        terminal.write('\x1b[?1049h');
+        terminal.write('\x1b[?1007h'); // alternate scroll mode
+
+        final handledUp = terminal.mouseInput(
+          TerminalMouseButton.wheelUp,
+          TerminalMouseButtonState.down,
+          const CellOffset(1, 1),
+        );
+        final handledDown = terminal.mouseInput(
+          TerminalMouseButton.wheelDown,
+          TerminalMouseButtonState.down,
+          const CellOffset(1, 1),
+        );
+
+        expect(handledUp, isTrue);
+        expect(handledDown, isTrue);
+        expect(events, hasLength(2));
+        expect(events[0].key, TerminalKey.arrowUp);
+        expect(events[0].simulatedScroll, isTrue);
+        expect(events[1].key, TerminalKey.arrowDown);
+        expect(events[1].simulatedScroll, isTrue);
+        expect(outputs, ['\x1b[A', '\x1b[B']);
+      },
+    );
+
+    test('sticky modifier handler skips simulatedScroll but applies to real arrows', () {
+      final outputs = <String>[];
+      final sticky = _StickyCtrlHandler();
+      final terminal = Terminal(inputHandler: sticky, onOutput: outputs.add)
+        ..resize(20, 10);
+      terminal.write('\x1b[?1049h');
+
+      sendTerminalScroll(
+        terminal,
+        up: true,
+        position: const CellOffset(1, 1),
+        simulateScroll: true,
+      );
+      expect(sticky.ctrlArmed, isTrue);
+      expect(outputs.last, '\x1b[A');
+
+      terminal.keyInput(TerminalKey.arrowUp);
+      expect(sticky.ctrlArmed, isFalse);
+      expect(outputs.last, '\x1b[1;5A');
+    });
+
+    test('DECSET 1007 does not double-dispatch when inputHandler suppresses simulatedScroll', () {
+      final events = <TerminalKeyboardEvent>[];
+      final outputs = <String>[];
+      final terminal = Terminal(
+        inputHandler: _SuppressSimulatedScrollHandler(events),
+        onOutput: outputs.add,
+      )..resize(20, 10);
+      terminal.write('\x1b[?1049h');
+      terminal.write('\x1b[?1007h');
+
+      sendTerminalScroll(
+        terminal,
+        up: true,
+        position: const CellOffset(1, 1),
+        simulateScroll: true,
+      );
+
+      expect(events, hasLength(1));
+      expect(events.single.key, TerminalKey.arrowUp);
+      expect(events.single.simulatedScroll, isTrue);
+      expect(outputs, isEmpty);
+    });
+  });
+}
+
+class _SuppressSimulatedScrollHandler implements TerminalInputHandler {
+  _SuppressSimulatedScrollHandler(this.events);
+
+  final List<TerminalKeyboardEvent> events;
+
+  @override
+  String? call(TerminalKeyboardEvent event) {
+    events.add(event);
+    if (event.simulatedScroll) return null;
+    return defaultInputHandler.call(event);
+  }
+}
+
+class _RecordingScrollInputHandler implements TerminalInputHandler {
+  _RecordingScrollInputHandler(this.events);
+
+  final List<TerminalKeyboardEvent> events;
+
+  @override
+  String? call(TerminalKeyboardEvent event) {
+    events.add(event);
+    return defaultInputHandler.call(event);
+  }
+}
+
+class _StickyCtrlHandler implements TerminalInputHandler {
+  bool ctrlArmed = true;
+
+  @override
+  String? call(TerminalKeyboardEvent event) {
+    if (event.simulatedScroll) {
+      return defaultInputHandler.call(event);
+    }
+    final modified = event.copyWith(ctrl: event.ctrl || ctrlArmed);
+    ctrlArmed = false;
+    return defaultInputHandler.call(modified);
+  }
 }
 
 Terminal _sgrScrollTerminal(List<String> outputs) {

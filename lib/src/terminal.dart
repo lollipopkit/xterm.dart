@@ -371,6 +371,10 @@ class Terminal
 
   /// Sends a key event to the underlying program.
   ///
+  /// Set [simulatedScroll] to true when the key event is synthesized from a
+  /// scroll gesture rather than a pressed key so custom [TerminalInputHandler]s
+  /// can avoid applying sticky modifiers to it.
+  ///
   /// See also:
   /// - [charInput]
   /// - [textInput]
@@ -380,6 +384,7 @@ class Terminal
     bool shift = false,
     bool alt = false,
     bool ctrl = false,
+    bool simulatedScroll = false,
   }) {
     final output = inputHandler?.call(
       TerminalKeyboardEvent(
@@ -390,6 +395,7 @@ class Terminal
         state: this,
         altBuffer: isUsingAltBuffer,
         platform: platform,
+        simulatedScroll: simulatedScroll,
       ),
     );
 
@@ -525,6 +531,7 @@ class Terminal
         button == TerminalMouseButton.wheelUp
             ? TerminalKey.arrowUp
             : TerminalKey.arrowDown,
+        simulatedScroll: true,
       );
     }
 
