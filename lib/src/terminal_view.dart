@@ -534,11 +534,10 @@ class TerminalViewState extends State<TerminalView>
         // The clipboard goes to the terminal, as the paste shortcut sends it,
         // and not into the text being composed, which held it until the
         // next key went out with it.
-        onPaste:
-            widget.onPaste ??
-            (widget.readOnly
-                ? null
-                : () => pasteClipboard(widget.terminal, _controller)),
+        onPaste: widget.readOnly
+            ? null
+            : widget.onPaste ??
+                  () => pasteClipboard(widget.terminal, _controller),
         onPasteText: widget.readOnly
             ? null
             : widget.onPasteText ??
@@ -562,6 +561,8 @@ class TerminalViewState extends State<TerminalView>
     child = TerminalActions(
       terminal: widget.terminal,
       controller: _controller,
+      readOnly: widget.readOnly,
+      onPaste: widget.onPaste,
       child: child,
     );
 
@@ -882,12 +883,34 @@ class TerminalViewState extends State<TerminalView>
     return true;
   }
 
-  bool _sendTerminalKey(TerminalKey key) {
+  /// Pastes [text] into the terminal, clearing any selection, hiding the
+  /// selection toolbar, scrolling to the bottom, and resetting cursor blink.
+  void paste(String text) {
+    if (widget.readOnly || text.isEmpty) {
+      return;
+    }
+    pasteText(widget.terminal, _controller, text);
+    hideSelectionToolbar();
+    _scrollToBottom();
+    _updateCursorBlink(resetVisible: true);
+  }
+
+  /// Sends [key] to the terminal with optional modifiers, scrolling to the
+  /// bottom and resetting cursor blink when handled.
+  bool sendTerminalKey(
+    TerminalKey key, {
+    bool ctrl = false,
+    bool alt = false,
+    bool shift = false,
+  }) {
+    if (widget.readOnly) {
+      return false;
+    }
     final handled = widget.terminal.keyInput(
       key,
-      ctrl: HardwareKeyboard.instance.isControlPressed,
-      alt: HardwareKeyboard.instance.isAltPressed,
-      shift: HardwareKeyboard.instance.isShiftPressed,
+      ctrl: ctrl,
+      alt: alt,
+      shift: shift,
     );
 
     if (handled) {
@@ -896,6 +919,15 @@ class TerminalViewState extends State<TerminalView>
     }
 
     return handled;
+  }
+
+  bool _sendTerminalKey(TerminalKey key) {
+    return sendTerminalKey(
+      key,
+      ctrl: HardwareKeyboard.instance.isControlPressed,
+      alt: HardwareKeyboard.instance.isAltPressed,
+      shift: HardwareKeyboard.instance.isShiftPressed,
+    );
   }
 
   void _onEditableRect(Rect rect, Rect caretRect) {

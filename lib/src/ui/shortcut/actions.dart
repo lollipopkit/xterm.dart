@@ -9,12 +9,18 @@ class TerminalActions extends StatelessWidget {
     super.key,
     required this.terminal,
     required this.controller,
+    this.readOnly = false,
+    this.onPaste,
     required this.child,
   });
 
   final Terminal terminal;
 
   final TerminalController controller;
+
+  final bool readOnly;
+
+  final void Function()? onPaste;
 
   final Widget child;
 
@@ -23,7 +29,16 @@ class TerminalActions extends StatelessWidget {
     return Actions(
       actions: {
         PasteTextIntent: CallbackAction<PasteTextIntent>(
-          onInvoke: (intent) => pasteClipboard(terminal, controller),
+          onInvoke: (intent) {
+            if (readOnly) {
+              return null;
+            }
+            if (onPaste != null) {
+              onPaste!();
+              return null;
+            }
+            return pasteClipboard(terminal, controller);
+          },
         ),
         CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
           onInvoke: (intent) async {
