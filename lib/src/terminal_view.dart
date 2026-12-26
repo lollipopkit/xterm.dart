@@ -886,7 +886,7 @@ class TerminalViewState extends State<TerminalView>
   /// Pastes [text] into the terminal, clearing any selection, hiding the
   /// selection toolbar, scrolling to the bottom, and resetting cursor blink.
   void paste(String text) {
-    if (widget.readOnly || text.isEmpty) {
+    if (!mounted || widget.readOnly || text.isEmpty) {
       return;
     }
     pasteText(widget.terminal, _controller, text);
@@ -903,7 +903,7 @@ class TerminalViewState extends State<TerminalView>
     bool alt = false,
     bool shift = false,
   }) {
-    if (widget.readOnly) {
+    if (!mounted || widget.readOnly) {
       return false;
     }
     final handled = widget.terminal.keyInput(
