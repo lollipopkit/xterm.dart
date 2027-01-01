@@ -341,6 +341,7 @@ class TerminalViewState extends State<TerminalView>
       _updateCursorBlink(resetVisible: true);
     }
     if (oldWidget.terminal != widget.terminal) {
+      stopAutoScroll();
       oldWidget.terminal.removeListener(_handleTerminalChange);
       oldWidget.terminal.removeInputListener(_handleTerminalInput);
       widget.terminal.addListener(_handleTerminalChange);
@@ -359,6 +360,7 @@ class TerminalViewState extends State<TerminalView>
       widget.terminal.updateColorScheme(widget.theme.toColorScheme());
     }
     if (oldWidget.controller != widget.controller) {
+      stopAutoScroll();
       // The selection listener moves with the controller: left on the old one
       // it went on answering for it and never heard the new one, and dispose
       // removed it only from the new one.
@@ -377,6 +379,7 @@ class TerminalViewState extends State<TerminalView>
       _applySelectionAnimation();
     }
     if (oldWidget.scrollController != widget.scrollController) {
+      stopAutoScroll();
       if (oldWidget.scrollController == null) {
         _scrollController.dispose();
       }
@@ -970,9 +973,9 @@ class TerminalViewState extends State<TerminalView>
     }
   }
 
-  /// How far from an edge a pointer starts dragging the view, and also the
-  /// distance past that point at which it reaches [_autoScrollMaxLines].
-  double get _autoScrollBand => renderTerminal.lineHeight * 3;
+  /// How far from an edge, in lines, a pointer starts dragging the view, and
+  /// also the distance past that point at which it reaches [_autoScrollMaxLines].
+  static const _autoScrollBandLines = 3;
 
   /// Lines a second at full deflection. Fast enough to cross a screen while
   /// the eye is still on the pointer, slow enough to stop on a line.
@@ -998,21 +1001,25 @@ class TerminalViewState extends State<TerminalView>
   /// no more of them, and stopping there is exactly what a drag past the end
   /// of the buffer must not do.
   void updateAutoScroll(Offset localPointerPosition, {VoidCallback? onTick}) {
-    final band = _autoScrollBand;
+    final render = laidOutRenderTerminal;
+    if (render == null || render.lineHeight <= 0) {
+      stopAutoScroll();
+      return;
+    }
+
+    final band = render.lineHeight * _autoScrollBandLines;
     final dy = localPointerPosition.dy;
 
     // Deflection past the inner edge of each band, clamped so that a pointer
     // dragged far outside the widget is not faster than one just outside it.
     final past = dy < band
         ? -(band - dy)
-        : dy > renderTerminal.size.height - band
-        ? dy - (renderTerminal.size.height - band)
+        : dy > render.size.height - band
+        ? dy - (render.size.height - band)
         : 0.0;
 
     _autoScrollVelocity =
-        (past / band).clamp(-1.0, 1.0) *
-        _autoScrollMaxLines *
-        renderTerminal.lineHeight;
+        (past / band).clamp(-1.0, 1.0) * _autoScrollMaxLines * render.lineHeight;
     _autoScrollOnTick = onTick;
 
     if (_autoScrollVelocity == 0) {
@@ -1035,7 +1042,7 @@ class TerminalViewState extends State<TerminalView>
 
   void _onAutoScrollTick(Duration elapsed) {
     final position = _scrollableKey.currentState?.position;
-    if (position == null) {
+    if (position == null || !position.hasContentDimensions) {
       stopAutoScroll();
       return;
     }
