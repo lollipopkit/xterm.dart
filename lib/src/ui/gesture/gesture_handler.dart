@@ -147,6 +147,25 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   /// started and what it started with.
   PointerDeviceKind? _lastPointerDownKind;
   Offset? _lastPointerDownPosition;
+  int? _lastPointerDownPointer;
+
+  /// The first pointer to go down in the current multi-touch sequence, which
+  /// Flutter's [LongPressGestureRecognizer] keeps as its primary pointer even
+  /// if another finger lands before the long-press timeout.
+  int? _primaryDownPointer;
+
+  /// The handle under [_lastPointerDownPosition] when the press went down,
+  /// captured before `onTapDown` can create a new selection (e.g. double-click)
+  /// and before slop moves the focal point off the handle.
+  _DragHandleType _pointerDownHandle = _DragHandleType.none;
+
+  /// The pointer driving the current selection or handle drag, so cancelling
+  /// it while another finger is down still tears down auto-scroll and overlays.
+  int? _activeDragPointer;
+
+  /// The pointer captured by a handle widget's own [Listener], so outer
+  /// [_onPointerUp] can finish the drag if that handle unmounts mid-drag.
+  int? _handleListenerPointer;
 
   /// What the drag now under way grows by. Set when it starts, from the tap
   /// count that started it, and read on every move: a drag begun by a double
@@ -176,6 +195,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   ScrollController? _attachedScrollController;
   bool _scrollUpdateScheduled = false;
   ValueListenable<bool>? _scrollActivityNotifier;
+
+  /// Pointers currently down inside this widget. Auto-scroll and the magnifier
+  /// cannot outlive the last pointer leaving, even if a gesture is cancelled
+  /// mid-flight or a selection handle unmounts before its own listener sees
+  /// pointer-up.
+  final Set<int> _activePointers = <int>{};
 
   /// The end of the selection as the controller has it, one past the last
   /// selected cell. [_selectedRange] ends on that cell instead, and holding
@@ -224,11 +249,17 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       behavior: HitTestBehavior.deferToChild,
       onPointerDown: _onPointerDown,
       onPointerMove: _onReportedPointerEvent,
-      onPointerUp: _onReportedPointerEvent,
-      onPointerCancel: _onReportedPointerEvent,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: _onPointerCancel,
       onPointerHover: _onPointerHover,
       // A trackpad pinch has no pointer-down to begin a gesture with.
-      onPointerPanZoomStart: (_) => _beginLocalGesture(),
+      onPointerPanZoomStart: (_) {
+        _lastPointerDownPosition = null;
+        _lastPointerDownPointer = null;
+        _primaryDownPointer = null;
+        _pointerDownHandle = _DragHandleType.none;
+        _beginLocalGesture();
+      },
       // Every callback goes through [_unlessReported], so that none of them
       // acts on a press the program took.
       child: GestureDetector(
@@ -261,6 +292,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         _handleControllerSelectionChanged,
       );
       widget.terminalController.addListener(_handleControllerSelectionChanged);
+      _cancelActiveDrag();
       _syncSelectionFromController();
     }
     if (oldWidget.scrollController != widget.scrollController) {
@@ -270,7 +302,24 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   @override
+  void deactivate() {
+    _activePointers.clear();
+    _lastPointerDownPosition = null;
+    _lastPointerDownPointer = null;
+    _primaryDownPointer = null;
+    _pointerDownHandle = _DragHandleType.none;
+    _cancelActiveDrag();
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    _activePointers.clear();
+    _lastPointerDownPosition = null;
+    _lastPointerDownPointer = null;
+    _primaryDownPointer = null;
+    _pointerDownHandle = _DragHandleType.none;
+    _cancelActiveDrag();
     _cancelPendingTapDown();
     _tapCountResetTimer?.cancel();
     // The loupe is in an overlay, which outlives this widget and would keep
@@ -363,6 +412,18 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       _selectedRange = nextRange;
     }
 
+    if ((nextRange == null &&
+            (_activeDragHandle != _DragHandleType.none ||
+                _isDraggingHandle ||
+                _isDragHandleReady)) ||
+        (nextRange != null &&
+            nextRange.isCollapsed &&
+            _isDragHandleReady &&
+            !_isDraggingHandle)) {
+      _hideMagnifier();
+      _resetDragHandleState();
+    }
+
     if (!widget.showToolbar ||
         !widget.terminalView.isSelectionToolbarShown ||
         nextRange == null ||
@@ -449,14 +510,25 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         onPointerDown: (PointerDownEvent event) {
           // A right click on a handle is still a right click on the selection.
           if (event.buttons != kPrimaryButton) return;
+          _handleListenerPointer = event.pointer;
+          _activeDragPointer = event.pointer;
           _beginHandleDrag(dragType);
           _updateHandleDragFromGlobal(event.position);
         },
         onPointerMove: (PointerMoveEvent event) {
+          if (event.pointer != _handleListenerPointer) return;
           _updateHandleDragFromGlobal(event.position);
         },
-        onPointerUp: (PointerUpEvent event) => _finishHandleDrag(),
-        onPointerCancel: (PointerCancelEvent event) => _finishHandleDrag(),
+        onPointerUp: (PointerUpEvent event) {
+          if (event.pointer != _handleListenerPointer) return;
+          _handleListenerPointer = null;
+          _finishHandleDrag();
+        },
+        onPointerCancel: (PointerCancelEvent event) {
+          if (event.pointer != _handleListenerPointer) return;
+          _handleListenerPointer = null;
+          _cancelActiveDrag();
+        },
         child: _selectionControls.buildHandle(
           context,
           visualType,
@@ -668,7 +740,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   /// and how the second click of a double click went uncounted when the
   /// drag began on it.
   void _onPointerDown(PointerDownEvent event) {
+    _activePointers.add(event.pointer);
     if (_reportsPress(event)) {
+      terminalView.stopAutoScroll();
+      _hideMagnifier();
       _reportedPointer = event.pointer;
       _gestureIsReported = true;
       _cancelPendingTapDown();
@@ -692,12 +767,27 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
     _lastPointerDownKind = event.kind;
     _lastPointerDownPosition = renderTerminal.globalToLocal(event.position);
+    _lastPointerDownPointer = event.pointer;
+    if (_activePointers.length == 1) {
+      _tapChangedSelection = false;
+    }
+    if (_primaryDownPointer == null &&
+        (event.buttons == 0 || (event.buttons & kPrimaryButton) != 0)) {
+      _primaryDownPointer = event.pointer;
+    }
 
     // Per gesture, and this is a new one. Set at the end of the last drag for
     // a tap-up that only arrives if the tap recogniser won.
     _suppressNextTapUp = false;
 
-    _countTap(_lastPointerDownPosition!);
+    final tapCount = _countTap(_lastPointerDownPosition!);
+    _pointerDownHandle =
+        _activePointers.length == 1 &&
+            tapCount <= 1 &&
+            _selectedRange != null &&
+            !_selectedRange!.isCollapsed
+        ? _detectDragHandle(_lastPointerDownPosition!)
+        : _DragHandleType.none;
   }
 
   /// Whether a mouse event at [event] goes to the program: a mouse mode is
@@ -717,6 +807,70 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   bool _reportsPress(PointerDownEvent event) =>
       _reportedPointer == null && _reportsPointerAt(event);
+
+  void _onPointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
+    if (event.pointer == _primaryDownPointer) {
+      _primaryDownPointer = null;
+    }
+    _onReportedPointerEvent(event);
+    // If the handle widget unmounted mid-drag (for example when the selection
+    // collapsed to one cell), its own Listener never sees pointer-up.
+    if (event.pointer == _handleListenerPointer) {
+      _handleListenerPointer = null;
+      _finishHandleDrag();
+    }
+    if (event.pointer == _activeDragPointer || _activePointers.isEmpty) {
+      terminalView.stopAutoScroll();
+      _hideMagnifier();
+      if (event.pointer == _activeDragPointer) {
+        _activeDragPointer = null;
+      }
+    }
+    if (_activePointers.isEmpty) {
+      if (!_isMouseSelectionInProgress) {
+        _resetMouseSelectionState();
+      }
+      _lastPointerDownPosition = null;
+      _lastPointerDownPointer = null;
+      _primaryDownPointer = null;
+      _pointerDownHandle = _DragHandleType.none;
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    _activePointers.remove(event.pointer);
+    if (event.pointer == _primaryDownPointer) {
+      _primaryDownPointer = null;
+    }
+    _onReportedPointerEvent(event);
+    if (event.pointer == _handleListenerPointer) {
+      _handleListenerPointer = null;
+    }
+    if (event.pointer == _activeDragPointer || _activePointers.isEmpty) {
+      _cancelActiveDrag();
+    }
+    if (_activePointers.isEmpty) {
+      _lastPointerDownPosition = null;
+      _lastPointerDownPointer = null;
+      _primaryDownPointer = null;
+      _pointerDownHandle = _DragHandleType.none;
+    }
+  }
+
+  /// Tears down any selection or handle drag interrupted before its normal end
+  /// callback could run (for example a [PointerCancelEvent] on an already
+  /// accepted long press, which Flutter's recognizer drops without firing
+  /// [onLongPressEnd] or [onLongPressCancel]).
+  void _cancelActiveDrag() {
+    terminalView.stopAutoScroll();
+    _hideMagnifier();
+    _activeDragPointer = null;
+    _handleListenerPointer = null;
+    _longPressInitialCellOffset = null;
+    _resetDragHandleState();
+    _resetMouseSelectionState();
+  }
 
   void _onReportedPointerEvent(PointerEvent event) {
     if (event.pointer != _reportedPointer) return;
@@ -899,6 +1053,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     }
     _mouseSelectionBase = anchor;
     _isMouseSelectionInProgress = true;
+    _activeDragPointer = _lastPointerDownPointer;
     _applySelection(_rangeFor(anchor, target));
   }
 
@@ -1047,6 +1202,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       }
 
       _isMouseSelectionInProgress = true;
+      _activeDragPointer = _lastPointerDownPointer;
       _cancelPendingTapDown();
       _longPressInitialCellOffset = null;
       _resetDragHandleState();
@@ -1058,12 +1214,14 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
     _applySelection(_rangeFor(base, current));
 
-    if (current != base) {
-      terminalView.updateAutoScroll(
-        localPosition,
-        onTick: () => _handleMouseSelectionUpdate(localPosition),
-      );
-    }
+    terminalView.updateAutoScroll(
+      localPosition,
+      onTick: () {
+        if (!_handleMouseSelectionUpdate(localPosition)) {
+          terminalView.stopAutoScroll();
+        }
+      },
+    );
 
     return true;
   }
@@ -1131,6 +1289,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void _resetMouseSelectionState() {
+    if (_isMouseSelectionInProgress) {
+      terminalView.stopAutoScroll();
+    }
     _isMouseDeviceDown = false;
     _blockSelection = false;
     _isMouseSelectionInProgress = false;
@@ -1202,6 +1363,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onTapDown(TapDownDetails details) {
+    if (_isDraggingHandle) {
+      return;
+    }
     _suppressNextTapUp = false;
     _tapChangedSelection = false;
 
@@ -1505,10 +1669,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   /// Forgets any handle drag, armed or under way.
   void _resetDragHandleState() {
+    terminalView.stopAutoScroll();
     _activeDragHandle = _DragHandleType.none;
     _isDragHandleReady = false;
     _dragHandleFixedPoint = null;
     _isDraggingHandle = false;
+    _handleListenerPointer = null;
   }
 
   /// Anchors a mouse selection that [onTapDown] never got to anchor.
@@ -1549,53 +1715,72 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
         details.kind == PointerDeviceKind.touch ||
         details.kind == PointerDeviceKind.stylus;
 
-    _anchorMouseSelectionIfNeeded();
-
-    // Already armed by the tap that landed on the handle.
-    if (_isDragHandleReady && _activeDragHandle != _DragHandleType.none) {
-      // Armed, and now moving.
-      _isDraggingHandle = true;
-      _longPressInitialCellOffset = null;
-      if (widget.showToolbar) {
-        widget.terminalView.hideSelectionToolbar();
+    if (details.pointerCount == 1) {
+      // Already dragging via the handle widget's own Listener: do not let
+      // ScaleGestureRecognizer overwrite or reset the active handle drag when
+      // the first move jumps past the handle's hit box.
+      if (_isDraggingHandle && _activeDragHandle != _DragHandleType.none) {
+        return;
       }
 
-      // The drag is under way.
-      HapticFeedback.selectionClick();
-      return;
+      // Already armed by the tap that landed on the handle.
+      if (_isDragHandleReady && _activeDragHandle != _DragHandleType.none) {
+        _resetMouseSelectionState();
+        _isDraggingHandle = true;
+        _activeDragPointer = _lastPointerDownPointer;
+        _longPressInitialCellOffset = null;
+        if (widget.showToolbar) {
+          widget.terminalView.hideSelectionToolbar();
+        }
+
+        // The drag is under way.
+        HapticFeedback.selectionClick();
+        return;
+      }
+
+      // A single-pointer drag that began on a handle without onTapDown arming
+      // it first. Reuse the handle captured at pointer-down (before slop moved
+      // the focal point off it, and never for a double/triple click that just
+      // created a selection under this press).
+      if (_pointerDownHandle != _DragHandleType.none &&
+          !_tapChangedSelection &&
+          _selectedRange != null &&
+          !_selectedRange!.isCollapsed) {
+        _resetMouseSelectionState();
+        _activeDragHandle = _pointerDownHandle;
+        _isDraggingHandle = true;
+        _activeDragPointer = _lastPointerDownPointer;
+        final BufferRangeLine range = _selectedRange!.normalized;
+        _dragHandleFixedPoint = _activeDragHandle == _DragHandleType.start
+            ? _exclusiveSelectionEnd
+            : range.begin;
+        _longPressInitialCellOffset = null;
+        if (widget.showToolbar) {
+          widget.terminalView.hideSelectionToolbar();
+        }
+
+        // The drag is under way.
+        HapticFeedback.selectionClick();
+        return;
+      }
+
+      _anchorMouseSelectionIfNeeded();
     }
 
-    // A drag that began on a handle without a tap-down arming it first.
-    // Reachable, but not by any ordinary sequence of events.
-    _activeDragHandle = _detectDragHandle(details.localFocalPoint);
+    // Not a single-pointer handle drag, so a pinch, two-finger scroll, or drag
+    // on the background.
+    _hideMagnifier();
+    _resetDragHandleState();
 
-    if (_activeDragHandle != _DragHandleType.none && _selectedRange != null) {
-      // Take hold of the handle here instead.
-      _isDraggingHandle = true;
-      final BufferRangeLine range = _selectedRange!.normalized;
-      _dragHandleFixedPoint = _activeDragHandle == _DragHandleType.start
-          ? _exclusiveSelectionEnd
-          : range.begin;
-      _longPressInitialCellOffset = null;
-      if (widget.showToolbar) {
-        widget.terminalView.hideSelectionToolbar();
-      }
-
-      // The drag is under way.
-      HapticFeedback.selectionClick();
-    } else {
-      // Not a handle, so a pinch or a click on the background.
-      _resetDragHandleState();
-
-      // Away from the selection, which drops it.
-      if (_selectedRange != null &&
-          !_isNearSelection(details.localFocalPoint)) {
-        _clearSelection();
-      }
-
-      _longPressInitialCellOffset = null;
-      _originTextSize = terminalView.textSizeNoti.value;
+    // Away from the selection, which drops it.
+    if (details.pointerCount == 1 &&
+        _selectedRange != null &&
+        !_isNearSelection(details.localFocalPoint)) {
+      _clearSelection();
     }
+
+    _longPressInitialCellOffset = null;
+    _originTextSize = terminalView.textSizeNoti.value;
     // A finger added or lifted starts the gesture again.
     _twoFinger = _TwoFingerGesture.undecided;
     _twoFingerTravel = 0;
@@ -1603,7 +1788,8 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onScaleUpdate(ScaleUpdateDetails details) {
-    if (_activeDragHandle != _DragHandleType.none &&
+    if (details.pointerCount == 1 &&
+        _activeDragHandle != _DragHandleType.none &&
         (_isDraggingHandle || _isDragHandleReady)) {
       // Moving a handle.
       if (!_isDraggingHandle) {
@@ -1696,6 +1882,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onScaleEnd(ScaleEndDetails details) {
+    terminalView.stopAutoScroll();
     _hideMagnifier();
     if (_isMouseSelectionInProgress) {
       _finishMouseSelection();
@@ -1717,12 +1904,19 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void _handleDragUpdate(Offset localPosition) {
-    if (_dragHandleFixedPoint == null) return;
+    if (_dragHandleFixedPoint == null) {
+      terminalView.stopAutoScroll();
+      return;
+    }
 
-    // Ahead of the did-anything-change test below. The loupe follows the
-    // finger rather than the selection, and stopping it every time a move
-    // stayed inside one cell is most of them.
+    // Ahead of the did-anything-change test below. The loupe and auto-scroll
+    // follow the finger rather than the cell, so moving out of the edge band
+    // while still on the same row still stops auto-scroll.
     _showMagnifier(localPosition);
+    terminalView.updateAutoScroll(
+      localPosition,
+      onTick: () => _handleDragUpdate(localPosition),
+    );
 
     final currentCellOffset = renderTerminal.getCellOffset(localPosition);
 
@@ -1750,11 +1944,6 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     }
 
     _applySelection(BufferRangeLine(newStart, newEnd));
-
-    terminalView.updateAutoScroll(
-      localPosition,
-      onTick: () => _handleDragUpdate(localPosition),
-    );
   }
 
   void _handleZoomUpdate(ScaleUpdateDetails details) {
@@ -1790,9 +1979,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     _cancelPendingTapDown();
     _tapPresses.clear();
 
-    // A handle is armed, and a long press on one starts nothing: adjusting a
-    // selection is what its handles are for. The release puts its menu up.
-    if (_isDragHandleReady) {
+    // A handle is armed or already being dragged via its Listener, so a long
+    // press starts nothing.
+    if (_isDragHandleReady || _isDraggingHandle) {
       return;
     }
 
@@ -1820,19 +2009,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     // press is how a selection is made on a touch screen without going for a
     // handle, and it did nothing.
     _longPressInitialCellOffset = longPressCellOffset;
+    _activeDragPointer = _primaryDownPointer ?? _lastPointerDownPointer;
     _granularity = _SelectionGranularity.word;
 
     final wordRange = renderTerminal.selectWord(longPressCellOffset);
     if (wordRange != null) {
       _applySelection(wordRange);
-
-      // With the toolbar already up: there is something to act on.
-      if (widget.showToolbar && !wordRange.isCollapsed) {
-        final Rect? selectionRect = _currentSelectionGlobalRect();
-        if (selectionRect != null) {
-          widget.terminalView.showSelectionToolbar(selectionRect);
-        }
-      }
     } else {
       // No word here — a blank, or the edge. Take the one cell instead, and
       // let a drag from it go by the cell rather than by the word.
@@ -1855,11 +2037,16 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
     // Only a long press that started a selection of its own extends it.
     if (_longPressInitialCellOffset == null) {
+      terminalView.stopAutoScroll();
       return;
     }
 
     // Before the did-anything-change test, as in [_handleDragUpdate].
     _showMagnifier(details.localPosition);
+    terminalView.updateAutoScroll(
+      details.localPosition,
+      onTick: () => _onLongPressMoveUpdate(details),
+    );
 
     final currentCellOffset = renderTerminal.getCellOffset(
       details.localPosition,
@@ -1874,17 +2061,13 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     // however far the finger travels, which is what stops the selection
     // collapsing the moment it moves back over its own start.
     _applySelection(_rangeFor(_longPressInitialCellOffset!, currentCellOffset));
-
-    terminalView.updateAutoScroll(
-      details.localPosition,
-      onTick: () => _onLongPressMoveUpdate(details),
-    );
   }
 
   void _onLongPressEnd(LongPressEndDetails details) {
     terminalView.stopAutoScroll();
     _hideMagnifier();
     _longPressInitialCellOffset = null;
+    _resetMouseSelectionState();
 
     // The press that armed a handle became this long press, so the tap-up
     // that would disarm it never comes. Left armed, every long press after

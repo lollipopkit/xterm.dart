@@ -20,6 +20,8 @@ typedef CustomTextEditToolbarBuilder = List<ContextMenuButtonItem> Function(
   List<ContextMenuButtonItem> defaultItems,
 );
 
+enum _SystemMenuPhase { hidden, shown, hiding, dismissing }
+
 class CustomTextEdit extends StatefulWidget {
   final Widget child;
   final void Function(String) onInsert;
@@ -174,16 +176,35 @@ class CustomTextEditState extends State<CustomTextEdit>
   /// supported. Created when first shown: creating one takes the platform's
   /// menu events away from any other.
   SystemContextMenuController? _systemMenu;
-  bool _systemMenuShown = false;
+  _SystemMenuPhase _systemMenuPhase = _SystemMenuPhase.hidden;
+  bool _systemMenuHideInFlight = false;
 
   /// Whether the system menu on screen offers paste. Its paste goes to the
   /// platform view, which inserts the clipboard as typed text before the menu
   /// is reported gone; an insert while this holds is that text.
   bool _systemMenuOffersPaste = false;
 
-  /// Where to put the system menu back once the platform has put it away:
-  /// after select all, which leaves a selection to copy.
-  Rect? _systemMenuReshowRect;
+  /// The anchor rect and item shape currently shown by [_systemMenu], so
+  /// repeated [showToolbar] calls for the same menu update callbacks in place
+  /// instead of re-presenting `UIEditMenuInteraction` on iOS (which fires
+  /// `willDismissMenuForConfiguration:` for the replaced menu and clears
+  /// Flutter's `ServicesBinding.systemContextMenuClient`).
+  Rect? _systemMenuAnchorRect;
+  List<({bool isPaste, String title})>? _systemMenuSignature;
+  List<VoidCallback> _systemMenuActions = const [];
+
+  /// Pending target rect to present once an in-flight hide or platform
+  /// dismissal finishes (e.g. after `selectAll` or a reposition).
+  Rect? _systemMenuPendingRect;
+  bool _systemMenuPendingUseSelectionRect = false;
+
+  /// Monotonically incremented whenever the system menu is hidden, replaced,
+  /// or shown anew so stale async re-show callbacks are dropped.
+  int _systemMenuGeneration = 0;
+
+  /// Monotonically incremented for each in-flight `hide()` and connection
+  /// reset so a late `hide()` completion cannot disrupt a newer cycle.
+  int _systemMenuHideToken = 0;
   final ClipboardStatusNotifier _clipboardStatus = ClipboardStatusNotifier();
   TextSelectionToolbarAnchors? _toolbarAnchors;
 
@@ -498,7 +519,11 @@ class CustomTextEditState extends State<CustomTextEdit>
 
   void _closeInputConnectionIfNeeded() {
     // The system menu belongs to the connection's platform view.
-    if (_systemMenuShown) hideToolbar();
+    if (_systemMenuPhase != _SystemMenuPhase.hidden ||
+        _systemMenuPendingRect != null) {
+      hideToolbar();
+    }
+    _resetSystemMenu();
     if (hasInputConnection) {
       _connection!.close();
       _connection = null;
@@ -900,7 +925,7 @@ class CustomTextEditState extends State<CustomTextEdit>
     }
     final onPasteText = widget.onPasteText;
     if (!pasteSignalled &&
-        _systemMenuShown &&
+        _systemMenuPhase == _SystemMenuPhase.shown &&
         _systemMenuOffersPaste &&
         onPasteText != null) {
       _systemMenuOffersPaste = false;
@@ -1005,9 +1030,29 @@ class CustomTextEditState extends State<CustomTextEdit>
     if (_menuController.isShown) {
       _menuController.remove();
     }
-    if (_systemMenuShown) {
-      _resetSystemMenu();
-      unawaited(_systemMenu?.hide());
+    _systemMenuGeneration++;
+    switch (_systemMenuPhase) {
+      case _SystemMenuPhase.shown:
+        final menu = _systemMenu;
+        _clearSystemMenuState(phase: _SystemMenuPhase.hiding);
+        if (menu != null) {
+          _hideSystemMenuAsync(menu);
+        } else {
+          _systemMenuPhase = _SystemMenuPhase.hidden;
+        }
+      case _SystemMenuPhase.hiding:
+        _clearSystemMenuState(
+          phase: _systemMenuHideInFlight
+              ? _SystemMenuPhase.hiding
+              : _SystemMenuPhase.hidden,
+        );
+      case _SystemMenuPhase.dismissing:
+        // Keep waiting for iOS's dismissal callback without re-showing once it
+        // arrives; calling `menu.hide()` here would clear Flutter's client
+        // before `onDismissSystemContextMenu` lands.
+        _clearSystemMenuState(phase: _SystemMenuPhase.dismissing);
+      case _SystemMenuPhase.hidden:
+        _clearSystemMenuState();
     }
     _toolbarAnchors = null;
     // Or a menu dismissed while the clipboard was still being asked about
@@ -1017,7 +1062,10 @@ class CustomTextEditState extends State<CustomTextEdit>
     // EditableText manages its own handles.
   }
 
-  bool get isToolbarShown => _menuController.isShown || _systemMenuShown;
+  bool get isToolbarShown =>
+      _menuController.isShown ||
+      _systemMenuPhase == _SystemMenuPhase.shown ||
+      _systemMenuPendingRect != null;
 
   @override
   void showToolbar({Rect? globalSelectionRect}) {
@@ -1133,6 +1181,8 @@ class CustomTextEditState extends State<CustomTextEdit>
     }
     final l10n = MaterialLocalizations.of(context);
     var offersPaste = false;
+    final signature = <({bool isPaste, String title})>[];
+    final actions = <VoidCallback>[];
     final data = <IOSSystemContextMenuItemData>[];
     for (final item in items) {
       final onPressed = item.onPressed;
@@ -1143,20 +1193,30 @@ class CustomTextEditState extends State<CustomTextEdit>
       // is the host's to run.
       if (onPressed == _pasteFromToolbar && widget.onPasteText != null) {
         offersPaste = true;
+        signature.add((isPaste: true, title: ''));
         data.add(const IOSSystemContextMenuItemDataPaste());
       } else {
+        final title = _buttonLabel(l10n, item);
+        final actionIndex = actions.length;
+        signature.add((isPaste: false, title: title));
+        actions.add(() {
+          // The platform is putting the menu away already; wait for
+          // [_onSystemMenuHidden] before presenting another menu so its
+          // dismissal does not unregister the new menu's client.
+          final isSelectAll = item.type == ContextMenuButtonType.selectAll;
+          _beginSystemMenuDismiss(
+            pendingRect: isSelectAll ? anchorRect : null,
+            useSelectionRect: isSelectAll,
+          );
+          onPressed();
+        });
         data.add(
           IOSSystemContextMenuItemDataCustom(
-            title: _buttonLabel(l10n, item),
+            title: title,
             onPressed: () {
-              // The platform is putting the menu away already; hiding it
-              // again from the action would leave its dismissal no one to
-              // reach.
-              _resetSystemMenu();
-              if (item.type == ContextMenuButtonType.selectAll) {
-                _systemMenuReshowRect = anchorRect;
+              if (actionIndex < _systemMenuActions.length) {
+                _systemMenuActions[actionIndex]();
               }
-              onPressed();
             },
           ),
         );
@@ -1168,33 +1228,145 @@ class CustomTextEditState extends State<CustomTextEdit>
     }
     _pendingToolbarRect = null;
     if (_menuController.isShown) _menuController.remove();
+
+    // Already shown at the same position with the same buttons: refresh the
+    // backing callbacks in place instead of re-presenting `UIEditMenuInteraction`.
+    if (_systemMenuPhase == _SystemMenuPhase.shown &&
+        _systemMenuAnchorRect == anchorRect &&
+        _sameSystemMenuSignature(_systemMenuSignature, signature)) {
+      _systemMenuOffersPaste = offersPaste;
+      _systemMenuActions = actions;
+      return;
+    }
+
+    // Wait for an in-flight programmatic hide or platform dismissal to finish
+    // instead of presenting a second `UIEditMenuInteraction` over it, which
+    // triggers `willDismissMenuForConfiguration:` for the replaced menu and
+    // unregisters `ServicesBinding.systemContextMenuClient`.
+    if (_systemMenuPhase == _SystemMenuPhase.hiding ||
+        _systemMenuPhase == _SystemMenuPhase.dismissing) {
+      _systemMenuPendingRect = anchorRect;
+      if (_systemMenuPhase != _SystemMenuPhase.dismissing) {
+        _systemMenuPendingUseSelectionRect = false;
+      }
+      return;
+    }
+
+    if (_systemMenuPhase == _SystemMenuPhase.shown) {
+      final menu = _systemMenu;
+      _systemMenuGeneration++;
+      _clearSystemMenuState(phase: _SystemMenuPhase.hiding);
+      _systemMenuPendingRect = anchorRect;
+      _systemMenuPendingUseSelectionRect = false;
+      if (menu != null) {
+        _hideSystemMenuAsync(menu);
+        return;
+      }
+      _clearSystemMenuState();
+    }
+
     final menu = _systemMenu ??= SystemContextMenuController(
       onSystemHide: _onSystemMenuHidden,
     );
-    _systemMenuShown = true;
+    _systemMenuGeneration++;
+    _systemMenuPhase = _SystemMenuPhase.shown;
     _systemMenuOffersPaste = offersPaste;
+    _systemMenuAnchorRect = anchorRect;
+    _systemMenuSignature = signature;
+    _systemMenuActions = actions;
+    _systemMenuPendingRect = null;
+    _systemMenuPendingUseSelectionRect = false;
     unawaited(menu.showWithItems(anchorRect, data));
   }
 
-  void _onSystemMenuHidden() {
-    _systemMenuShown = false;
-    _systemMenuOffersPaste = false;
-    final reshow = _systemMenuReshowRect;
-    _systemMenuReshowRect = null;
-    if (reshow == null) return;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.focusNode.hasFocus) {
+  void _hideSystemMenuAsync(SystemContextMenuController menu) {
+    final token = ++_systemMenuHideToken;
+    _systemMenuHideInFlight = true;
+    unawaited(
+      menu.hide().then<void>((_) {}, onError: (_) {}).whenComplete(() {
+        if (token != _systemMenuHideToken) return;
+        _systemMenuHideInFlight = false;
+        if (!mounted || _systemMenuPhase != _SystemMenuPhase.hiding) return;
+        if (_systemMenuPendingRect == null) {
+          _systemMenuPhase = _SystemMenuPhase.hidden;
+          return;
+        }
+        _schedulePendingSystemMenuShow();
+      }),
+    );
+  }
+
+  void _schedulePendingSystemMenuShow() {
+    final generation = _systemMenuGeneration;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _systemMenuGeneration != generation) return;
+        final pendingRect = _systemMenuPendingRect;
+        final useSelectionRect = _systemMenuPendingUseSelectionRect;
+        _clearSystemMenuState();
+        if (pendingRect == null ||
+            !widget.focusNode.hasFocus ||
+            !hasInputConnection) {
+          return;
+        }
         showToolbar(
-          globalSelectionRect: widget.selectionRect?.call() ?? reshow,
+          globalSelectionRect: useSelectionRect
+              ? (widget.selectionRect?.call() ?? pendingRect)
+              : pendingRect,
         );
-      }
-    });
+      })
+      ..scheduleFrame();
+  }
+
+  static bool _sameSystemMenuSignature(
+    List<({bool isPaste, String title})>? a,
+    List<({bool isPaste, String title})> b,
+  ) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _onSystemMenuHidden() {
+    final pendingRect = _systemMenuPendingRect;
+    final useSelectionRect = _systemMenuPendingUseSelectionRect;
+    _clearSystemMenuState();
+    if (pendingRect == null) return;
+    _systemMenuPhase = _SystemMenuPhase.hiding;
+    _systemMenuPendingRect = pendingRect;
+    _systemMenuPendingUseSelectionRect = useSelectionRect;
+    _schedulePendingSystemMenuShow();
+  }
+
+  void _beginSystemMenuDismiss({
+    Rect? pendingRect,
+    bool useSelectionRect = false,
+  }) {
+    _systemMenuGeneration++;
+    _clearSystemMenuState(phase: _SystemMenuPhase.dismissing);
+    _systemMenuPendingRect = pendingRect;
+    _systemMenuPendingUseSelectionRect = useSelectionRect;
   }
 
   void _resetSystemMenu() {
-    _systemMenuShown = false;
+    _systemMenuGeneration++;
+    _systemMenuHideToken++;
+    _systemMenuHideInFlight = false;
+    _clearSystemMenuState();
+  }
+
+  void _clearSystemMenuState({
+    _SystemMenuPhase phase = _SystemMenuPhase.hidden,
+  }) {
+    _systemMenuPhase = phase;
     _systemMenuOffersPaste = false;
-    _systemMenuReshowRect = null;
+    _systemMenuAnchorRect = null;
+    _systemMenuSignature = null;
+    _systemMenuActions = const [];
+    _systemMenuPendingRect = null;
+    _systemMenuPendingUseSelectionRect = false;
   }
 
   /// The selection toolbar, in Material on every platform.
