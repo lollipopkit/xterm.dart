@@ -308,7 +308,9 @@ void main() {
 
       // Trackpad pinch away from the selection sends pan-zoom without pointer-down.
       final pinchPoint = harness.offsetOfRow(12);
-      final pinch = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+      final pinch = await tester.createGesture(
+        kind: PointerDeviceKind.trackpad,
+      );
       await pinch.panZoomStart(pinchPoint);
       await tester.pump();
       await pinch.panZoomUpdate(pinchPoint, scale: 1.2);

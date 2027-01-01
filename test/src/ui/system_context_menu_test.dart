@@ -389,7 +389,9 @@ void main() {
           .toList();
       expect(showCalls, hasLength(1));
 
-      final askAi = shownItems().firstWhere((item) => item['title'] == 'Ask AI');
+      final askAi = shownItems().firstWhere(
+        (item) => item['title'] == 'Ask AI',
+      );
       expect(askAi['type'], 'custom');
 
       await _systemAction(tester, askAi['id']! as String);
@@ -449,7 +451,9 @@ void main() {
           .toList();
       expect(showCalls, hasLength(1));
 
-      final askAi = shownItems().firstWhere((item) => item['title'] == 'Ask AI');
+      final askAi = shownItems().firstWhere(
+        (item) => item['title'] == 'Ask AI',
+      );
       await _systemAction(tester, askAi['id']! as String);
       await tester.pump();
 
@@ -501,7 +505,9 @@ void main() {
           .length;
       expect(afterShows, 1);
 
-      final askAi = shownItems().firstWhere((item) => item['title'] == 'Ask AI');
+      final askAi = shownItems().firstWhere(
+        (item) => item['title'] == 'Ask AI',
+      );
       await _systemAction(tester, askAi['id']! as String);
       await tester.pump();
 
@@ -554,7 +560,9 @@ void main() {
         'ContextMenu.showSystemContextMenu',
       ]);
 
-      final askAi = shownItems().firstWhere((item) => item['title'] == 'Ask AI');
+      final askAi = shownItems().firstWhere(
+        (item) => item['title'] == 'Ask AI',
+      );
       await _systemAction(tester, askAi['id']! as String);
       await tester.pump();
 
@@ -658,7 +666,9 @@ void main() {
         'ContextMenu.showSystemContextMenu',
       ]);
 
-      final askAi = shownItems().firstWhere((item) => item['title'] == 'Ask AI');
+      final askAi = shownItems().firstWhere(
+        (item) => item['title'] == 'Ask AI',
+      );
       await _systemAction(tester, askAi['id']! as String);
       await tester.pump();
 

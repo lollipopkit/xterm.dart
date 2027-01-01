@@ -1019,7 +1019,9 @@ class TerminalViewState extends State<TerminalView>
         : 0.0;
 
     _autoScrollVelocity =
-        (past / band).clamp(-1.0, 1.0) * _autoScrollMaxLines * render.lineHeight;
+        (past / band).clamp(-1.0, 1.0) *
+        _autoScrollMaxLines *
+        render.lineHeight;
     _autoScrollOnTick = onTick;
 
     if (_autoScrollVelocity == 0) {
