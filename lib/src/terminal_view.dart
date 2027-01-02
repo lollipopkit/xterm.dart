@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -743,18 +744,36 @@ class TerminalViewState extends State<TerminalView>
     }
   }
 
+  static bool _defersKeyboardUntilTapUp(PointerDeviceKind? kind) =>
+      kind == PointerDeviceKind.touch ||
+      kind == PointerDeviceKind.stylus ||
+      kind == PointerDeviceKind.invertedStylus;
+
+  void _focusOnTap() {
+    if (!widget.hardwareKeyboardOnly) {
+      _customTextEditKey.currentState?.requestKeyboard();
+    } else {
+      _focusNode.requestFocus();
+    }
+  }
+
   void _onTapUp(TapUpDetails details) {
+    if (_defersKeyboardUntilTapUp(details.kind) &&
+        _controller.selection == null) {
+      _focusOnTap();
+    }
     final offset = renderTerminal.getCellOffset(details.localPosition);
     widget.onTapUp?.call(details, offset);
   }
 
   void _onTapDown(TapDownDetails details) {
-    if (_controller.selection == null) {
-      if (!widget.hardwareKeyboardOnly) {
-        _customTextEditKey.currentState?.requestKeyboard();
-      } else {
-        _focusNode.requestFocus();
-      }
+    // On touch/stylus pointers, wait for tap-up before raising the soft
+    // keyboard: `_tapDownDelay` (50ms) fires well before `kLongPressTimeout`
+    // (500ms), so requesting the IME here pushed the viewport up mid-press and
+    // shifted the cell under the finger before long-press selection started.
+    if (!_defersKeyboardUntilTapUp(details.kind) &&
+        _controller.selection == null) {
+      _focusOnTap();
     }
 
     _updateCursorBlink(resetVisible: true);
