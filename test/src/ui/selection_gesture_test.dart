@@ -219,15 +219,126 @@ void main() {
     await gesture.up();
     await tester.pump();
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('touch long-press selects word without opening soft keyboard', (
+    tester,
+  ) async {
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    final harness = await _pump(
+      tester,
+      'alpha beta gamma delta',
+      focusNode: focusNode,
+    );
+
+    final gesture = await harness.longPressAt(8, 0);
+    await tester.pump();
+
+    expect(harness.selectedText, 'beta');
+    expect(focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await gesture.up();
+    await tester.pump();
+    expect(focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets(
+    'touch tap raises soft keyboard on tap-up, but clearing a selection does not',
+    (tester) async {
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      final harness = await _pump(
+        tester,
+        'alpha beta gamma',
+        focusNode: focusNode,
+      );
+
+      // Long-press to select without raising keyboard.
+      final lp = await harness.longPressAt(2, 0);
+      await lp.up();
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 1));
+      expect(harness.selectedText, 'alpha');
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      // Single touch tap elsewhere clears selection without popping keyboard.
+      await harness.tapAt(14, 0, kind: PointerDeviceKind.touch);
+      expect(harness.selectedText, anyOf(isNull, isEmpty));
+      expect(focusNode.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      // Single touch tap with no selection raises the keyboard on tap-up.
+      await harness.tapAt(4, 0, kind: PointerDeviceKind.touch);
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+    },
+  );
+
+  testWidgets('mouse pointer focuses immediately on tap-down before tap-up', (
+    tester,
+  ) async {
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    final harness = await _pump(
+      tester,
+      'alpha beta gamma',
+      focusNode: focusNode,
+    );
+
+    final gesture = await tester.startGesture(
+      harness.offsetOf(4, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(kPressTimeout + const Duration(milliseconds: 100));
+    expect(focusNode.hasFocus, isTrue);
+
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('stylus defers focus until tap-up like touch', (tester) async {
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    final harness = await _pump(
+      tester,
+      'alpha beta gamma',
+      focusNode: focusNode,
+    );
+
+    final gesture = await tester.startGesture(
+      harness.offsetOf(4, 0),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump(kPressTimeout + const Duration(milliseconds: 100));
+    expect(focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await gesture.up();
+    await tester.pump();
+    expect(focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
 }
 
-Future<_Harness> _pump(WidgetTester tester, String content) async {
+Future<_Harness> _pump(
+  WidgetTester tester,
+  String content, {
+  FocusNode? focusNode,
+}) async {
   final terminal = Terminal(maxLines: 32);
   final controller = TerminalController();
 
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: TerminalView(terminal, controller: controller)),
+      home: Scaffold(
+        body: TerminalView(
+          terminal,
+          controller: controller,
+          focusNode: focusNode,
+        ),
+      ),
     ),
   );
   await tester.pump();
